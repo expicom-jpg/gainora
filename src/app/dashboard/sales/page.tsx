@@ -1,6 +1,9 @@
 import { analyzePublicProfile, type PublicCompanyProfile } from "@/lib/sales/public-company-profile";
 import { prioritizeLead, summarizePipeline, type LeadSignal } from "@/lib/sales/workbench";
 
+import { requirePageUser } from "@/lib/auth-page";
+import WorkspaceOverview from "../workspace-overview";
+
 export const dynamic = "force-dynamic";
 
 // Deliberately fictional sample companies: do not fetch or display protected CRM rows.
@@ -25,7 +28,8 @@ const labels: Record<LeadSignal["stage"], string> = {
   offered: "Tilbud", won: "Kunde", lost: "Afsluttet"
 };
 
-export default function SalesWorkbenchPage() {
+export default async function SalesWorkbenchPage() {
+  const user = await requirePageUser();
   const metrics = summarizePipeline(demoLeads);
   const today = new Date().toISOString().slice(0, 10);
   const leads = demoLeads.map(lead => ({ lead, suggestion: prioritizeLead(lead, today) }))
@@ -35,6 +39,7 @@ export default function SalesWorkbenchPage() {
     <h1>Mortens salgsarbejdsbord</h1>
     <p className="lead">Et sikkert designudkast til leadprioritering, salgsopfølgning og pipeline. <strong>Alle virksomheder og tal på denne side er fiktive demonstrationsdata.</strong></p>
     <div className="notice">Demo alene: CRM-adgang og sælgertilknytning er endnu ikke frigivet. Her er ingen rigtige kundeoplysninger, ingen udsendelse af beskeder og ingen ændringer til leads.</div>
+    <WorkspaceOverview user={user} />
     <div className="grid" style={{marginTop:18}}>
       <section className="card"><div className="muted">Aktive demo-leads</div><div className="metric">{metrics.active}</div></section>
       <section className="card"><div className="muted">Kvalificerede demo-leads</div><div className="metric">{metrics.qualified}</div></section>

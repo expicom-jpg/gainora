@@ -13,7 +13,7 @@ export default function DraftForm({connected}:{connected:boolean}){
   const change=(key:keyof TemplateFields,value:string)=>setFields(old=>({...old,[key]:value}));
   async function copy(text:string){try{await navigator.clipboard.writeText(text);setStatus("Kopieret.");}catch{setStatus("Kunne ikke kopiere automatisk. Markér og kopier teksten manuelt.");}}
   function submit(event:FormEvent<HTMLFormElement>){if(!connected||saving){event.preventDefault();return;}if(!fields.name.trim()||!fields.company.trim()||!fields.time.trim()||(template!=="pilot"&&!fields.topic.trim())){event.preventDefault();setStatus("Udfyld alle relevante pladsholdere først.");return;}setSaving(true);}
-  return <section className="card" style={{marginTop:18}}>
+  return <section id="sales-drafts" className="card" style={{marginTop:18}}>
     <h2>Genbrugelige salgskladder</h2>
     <p className="muted">Tilpas modtager, navn, virksomhed, samtaleemne og tidspunkt. Teksten afsluttes uden signatur, så den personlige firmaprofil kan bruges i Gmail.</p>
     <form method="post" action="/api/workspace/google/draft" onSubmit={submit}>

@@ -20,3 +20,6 @@ The feature is not a replacement for Gainora login; neither user is automaticall
 
 ## Gmail draft functionality
 Four reusable draft templates are available without Google consent via explicit copy. When approved, the user may also create an unsent draft in their own verified Gmail account by explicit form submission. The account binding, origin protection, bounded request, MIME encoding and separate short-lived token are tested. No recipient is required for a draft. Gmail may reject an incomplete draft; the app handles failure without auto-retry. The app does not add a fixed signature to prevent duplication; the sender should confirm signature in Gmail.
+
+## Dashboard access
+The main overview, personal planner and synthetic sales workbench show a current-user Workspace panel. When the approved calendar session exists it previews five upcoming events, preserving partial failure and truncation indicators. No Google request is made when the user is not eligible or the calendar token is missing. The draft shortcut opens the editable template fields on the Workspace page. The sales CRM remains synthetic and no extra authorization scope is introduced.
