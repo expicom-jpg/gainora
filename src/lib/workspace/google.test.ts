@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { randomBytes } from "node:crypto";
-import { workspaceConfig, eligibleUser, startAuthorization, verifyState, sealAccess, readAccess, verifiedGoogleIdentity, parseEvents, readAgenda, exchangeAuthorization, CALENDAR_SCOPE } from "./google";
+import { workspaceConfig, eligibleUser, startAuthorization, verifyState, sealAccess, readAccess, verifiedGoogleIdentity, parseEvents, readAgenda, exchangeAuthorization, CALENDAR_SCOPE, GMAIL_SCOPE, verifiedFlow, buildDraftMime, createGmailDraft } from "./google";
 
 const env = {
   NEXT_PUBLIC_APP_ENV:"staging", GOOGLE_WORKSPACE_ENABLED:"true",
@@ -82,5 +82,50 @@ describe("Calendar read-only data handling",()=>{
     const f=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({access_token:"synthetic",expires_in:3600,scope:CALENDAR_SCOPE,token_type:"Bearer"}))).mockResolvedValueOnce(new Response(JSON.stringify({sub:"id",web:"",email:other.email,email_verified:true,hd:"gainora.dk"})));
     vi.stubGlobal("fetch",f);
     await expect(exchangeAuthorization(config,user,"once","verifier")).rejects.toThrow("ACCOUNT_MISMATCH");
+  });
+});
+
+describe("Gmail pilot draft-only controls",()=>{
+  const gmailConfig=workspaceConfig({...env,GOOGLE_WORKSPACE_GMAIL_DRAFTS_ENABLED:"true"})!;
+  const input={recipient:"demo@example.org",subject:"Tak for samtalen – ÆØÅ",body:"Hej Demo,\nTak!"};
+  it("requires separate opt-in and requests only Gmail compose scope",()=>{
+    expect(()=>startAuthorization(config,user,1000,"gmail")).toThrow("NOT_ALLOWED");
+    const flow=startAuthorization(gmailConfig,user,1000,"gmail");
+    expect(flow.url.searchParams.get("scope")).toBe("openid email "+GMAIL_SCOPE);
+    expect(verifiedFlow(gmailConfig,user,flow.cookie,flow.url.searchParams.get("state"),2000)?.feature).toBe("gmail");
+    expect(verifiedFlow(config,user,flow.cookie,flow.url.searchParams.get("state"),2000)).toBeNull();
+  });
+  it("cannot reuse calendar access as a Gmail session, or vice versa",()=>{
+    const c=sealAccess(gmailConfig,user,"calendar-token",3600,1000);
+    const g=sealAccess(gmailConfig,user,"gmail-token",3600,1000,"gmail");
+    expect(readAccess(gmailConfig,user,c.cookie,2000,"gmail")).toBeNull();
+    expect(readAccess(gmailConfig,user,g.cookie,2000)).toBeNull();
+    expect(readAccess(gmailConfig,other,g.cookie,2000,"gmail")).toBeNull();
+    expect(readAccess(gmailConfig,user,g.cookie,2000,"gmail")).toBe("gmail-token");
+  });
+  it("encodes an UTF-8 MIME draft and rejects mail-header injection",()=>{
+    const raw=Buffer.from(buildDraftMime(user.email,input),"base64url").toString("utf8");
+    expect(raw).toContain("From: first@gainora.dk\r\nTo: demo@example.org\r\n");
+    expect(raw).toContain("Subject: =?UTF-8?B?");
+    expect(raw).toContain("Content-Transfer-Encoding: base64");
+    expect(raw).not.toContain("\r\nBcc:");
+    expect(()=>buildDraftMime(user.email,{...input,subject:"Hello\r\nBcc: x@example.org"})).toThrow("INVALID_DRAFT");
+    expect(()=>buildDraftMime(user.email,{...input,recipient:"foo@example.org\r\nCc: bar@example.org"})).toThrow("INVALID_DRAFT");
+    expect(()=>buildDraftMime(user.email,{...input,recipient:"one@example.org,two@example.org"})).toThrow("INVALID_DRAFT");
+  });
+  it("only calls the Gmail drafts creation endpoint, never a send endpoint",async()=>{
+    const f=vi.fn(async()=>new Response(JSON.stringify({id:"synthetic-draft"})));
+    vi.stubGlobal("fetch",f);
+    expect(await createGmailDraft(gmailConfig,user,"synthetic-gmail-token",input)).toBe(true);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(f).toHaveBeenCalledWith("https://gmail.googleapis.com/gmail/v1/users/me/drafts",expect.objectContaining({method:"POST",body:expect.stringContaining("raw")}));
+    await expect(createGmailDraft(config,user,"synthetic",input)).rejects.toThrow("NOT_ALLOWED");
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("does not automatically retry ambiguous draft creation",async()=>{
+    const f=vi.fn().mockRejectedValue(new Error("network timeout"));
+    vi.stubGlobal("fetch",f);
+    await expect(createGmailDraft(gmailConfig,user,"synthetic",input)).rejects.toThrow();
+    expect(f).toHaveBeenCalledTimes(1);
   });
 });
