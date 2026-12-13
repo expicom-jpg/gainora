@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requirePageUser } from "@/lib/auth-page";
 import type { Database } from "@/lib/database.types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -48,7 +49,8 @@ export default async function PlannerPage() {
 
   return <main className="page">
     <h1>Mit arbejdsbord</h1>
-    <p className="lead">Dine opgaver og aftaler i dansk tid. Aftaler oprettes her, indtil Google Kalender er tilsluttet.</p>
+    <p className="lead">Dine opgaver og aftaler i dansk tid. Lokale opgaver og aftaler ændrer ikke Google Kalender.</p>
+    <p><Link href="/dashboard/integrations/workspace">Se aftaler fra Google Kalender</Link></p>
     {error ? <p role="alert" className="notice">Planen kunne ikke hentes. Prøv at genindlæse siden.</p> :
       <div className="planner-grid">
         <div className="planner-days">
