@@ -5,7 +5,7 @@ import { prioritizeLead, summarizePipeline, type LeadSignal } from "@/lib/sales/
 import { canLookupCvr, lookupCvr } from "@/lib/sales/cvr";
 import { canCaptureCrm, crmCaptureConfig } from "@/lib/sales/crm-capture";
 import CrmCaptureButton from "./crm-capture-button";
-import { getCrmSellerOptions } from "@/lib/sales/crm-sellers-server";
+import { getCrmSellerOptions,getPilotCandidates } from "@/lib/sales/crm-sellers-server";
 import {canViewSalesDemo} from "@/lib/sales-demo";
 import { requirePageUser } from "@/lib/auth-page";
 import WorkspaceOverview from "../workspace-overview";
@@ -39,6 +39,7 @@ export default async function SalesWorkbenchPage({searchParams}: {searchParams: 
   const cvrAvailable=canLookupCvr(user);
   const captureAllowed=canCaptureCrm(user,crmCaptureConfig());
   const crmSellers=captureAllowed?await getCrmSellerOptions(user):[];
+  const pilots=captureAllowed?await getPilotCandidates(user):null;
   const {cvr}=await searchParams;
   const result=cvrAvailable && cvr!==undefined ? await lookupCvr(cvr,process.env.CVR_API_KEY!) : null;
   const metrics = summarizePipeline(demoLeads);
@@ -49,7 +50,7 @@ export default async function SalesWorkbenchPage({searchParams}: {searchParams: 
     <div className="eyebrow">Gainora · Sales Workspace</div>
     <h1>Mortens salgsarbejdsbord</h1>
     <p className="lead">Et sikkert designudkast til leadprioritering, salgsopfølgning og pipeline. <strong>Pipeline og regnskabstal er fiktive demonstrationsdata.</strong></p>
-    <div className="notice">Demo alene: CRM-adgang og sælgertilknytning er endnu ikke frigivet. Offentlige CVR-opslag vises særskilt, uden lagring. Ingen udsendelse af beskeder eller ændringer til leads.</div>
+    <div className="notice">{captureAllowed?"Isoleret CRM-testadgang: anvend kun godkendte testdata. Ingen udsendelse af beskeder.":"Demo alene: CRM-adgang og sælgertilknytning er endnu ikke frigivet. Offentlige CVR-opslag vises særskilt, uden lagring. Ingen udsendelse af beskeder eller ændringer til leads."}</div>
     <WorkspaceOverview user={user} />
     <section className="card" style={{marginTop:18}}>
       <h2>Økonomisk rådgivning og Profit Audit</h2>
@@ -68,6 +69,10 @@ export default async function SalesWorkbenchPage({searchParams}: {searchParams: 
         <dt>Hentet</dt><dd>{new Date(result.profile.retrievedAt).toLocaleString("da-DK",{timeZone:"Europe/Copenhagen"})}</dd></dl>
         <p className="muted">Ingen automatisk kontakt, ejerpersoner eller regnskabsdata.</p><CrmCaptureButton key={result.cvr} cvr={result.cvr} salesperson={canViewSalesDemo(user)} enabled={captureAllowed && crmSellers.length>0 && result.status?.toLowerCase()==="aktiv"} sellers={crmSellers}/></div> : <p className="muted">Udvidede registerfelter er ikke tilgængelige i dette opslag.</p>}</> : result.kind==="invalid" ? "Indtast et gyldigt CVR-nummer." : result.kind==="missing" ? "Ingen aktuel virksomhed fundet." : result.kind==="ambiguous" ? "Registerdata kunne ikke entydigt identificeres." : result.kind==="unavailable" ? "CVR-opslaget kunne ikke gennemføres. Testkode: " + result.code : "CVR-opslaget kunne ikke gennemføres."}</div>}
     </section>}
+    <section className="card" style={{marginTop:18}} id="pilotkunder">
+      <h2>Pilotkunder · kandidater</h2><p className="muted">Mål: fem virksomheder til pilotforløb. Find en virksomhed via CVR, vælg ansvarlig sælger og gem som pilotemne. Registrering er ikke accept af pilotvilkår eller adgang til økonomiske data.</p>
+      {pilots===null?<p className="notice">Pilotregistrering afventer godkendt isoleret CRM-testdatabase og verificeret sælgeradgang. Ingen virkelige pilotemner gemmes endnu.</p>:<><p><strong>{pilots.length}</strong> registrerede pilotemner · mål 5 (ikke antal accepterede pilotkunder)</p>{pilots.length>0?<div className="table-wrap"><table className="table"><thead><tr><th>Virksomhed</th><th>CVR</th><th>Ansvarlig</th><th>Salgsfase</th></tr></thead><tbody>{pilots.map(p=><tr key={p.lead_id}><td>{p.company_name}</td><td>{p.cvr_number}</td><td>{p.seller_name}</td><td>{labels[p.lead_status as LeadSignal["stage"]]??"Ukendt"}</td></tr>)}</tbody></table></div>:<p>Ingen registrerede pilotemner i test-CRM.</p>}</>}
+    </section>
     <div className="grid" style={{marginTop:18}}>
       <section className="card"><div className="muted">Aktive demo-leads</div><div className="metric">{metrics.active}</div></section>
       <section className="card"><div className="muted">Kvalificerede demo-leads</div><div className="metric">{metrics.qualified}</div></section>

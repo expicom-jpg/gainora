@@ -36,7 +36,7 @@ export function prepareCapture(result:CvrLookupResult) {
     advertisingProtection:p.advertisingProtection,registerStatus:result.status
   }};
 }
-export const outcomes=["saved","already_saved","unavailable","limit_reached","invalid","not_authorized"] as const;
+export const outcomes=["saved","already_saved","pilot_saved","already_pilot","unavailable","limit_reached","invalid","not_authorized"] as const;
 export type CaptureOutcome=typeof outcomes[number];
 export function readCaptureOutcome(value:unknown):CaptureOutcome|null {
   if(!Array.isArray(value)||value.length!==1)return null;

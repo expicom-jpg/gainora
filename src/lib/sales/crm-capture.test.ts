@@ -27,6 +27,8 @@ describe("gated CVR CRM capture",()=>{
  });
  it("rejects malformed RPC response",()=>{
    expect(readCaptureOutcome([{outcome:"saved"}])).toBe("saved");
+   expect(readCaptureOutcome([{outcome:"pilot_saved"}])).toBe("pilot_saved");
+   expect(readCaptureOutcome([{outcome:"already_pilot"}])).toBe("already_pilot");
    expect(readCaptureOutcome([{outcome:"invented",lead_id:"fake"}])).toBeNull();
    expect(readCaptureOutcome([{outcome:"saved"},{outcome:"saved"}])).toBeNull();
  });

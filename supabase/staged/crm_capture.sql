@@ -118,3 +118,54 @@ as $$
 $$;
 revoke all on function public.crm_capture_sellers(uuid) from public,anon,authenticated;
 grant execute on function public.crm_capture_sellers(uuid) to service_role;
+
+-- Pilot candidates are distinct from confirmed/activated pilots. No customer data or consent is implied.
+create table private.crm_pilot_candidates (
+  lead_id uuid primary key references public.leads(id) on delete restrict,
+  created_by uuid not null,
+  seller_user_id uuid not null references private.crm_sellers(user_id) on delete restrict,
+  created_at timestamptz not null default now()
+);
+alter table private.crm_pilot_candidates enable row level security;
+revoke all on private.crm_pilot_candidates from public,anon,authenticated;
+grant select,insert on private.crm_pilot_candidates to service_role;
+
+create function public.crm_register_pilot_candidate(
+  p_actor uuid,p_cvr text,p_name text,p_snapshot jsonb,p_retrieved_at timestamptz,p_assignee uuid default null
+) returns table(outcome text, lead_id uuid)
+language plpgsql security invoker set search_path=''
+as $$
+declare v_capture record; v_target uuid; v_inserted uuid;
+begin
+  v_target:=coalesce(p_assignee,p_actor);
+  select * into v_capture from public.crm_capture_verified_cvr(p_actor,p_cvr,p_name,p_snapshot,p_retrieved_at,p_assignee);
+  if v_capture.outcome not in ('saved','already_saved') then
+    return query select v_capture.outcome,null::uuid; return;
+  end if;
+  if not exists(select 1 from public.leads l where l.id=v_capture.lead_id and l.crm_seller_user_id=v_target and l.status in ('new','qualified','audit','offered')) then
+    return query select 'unavailable'::text,null::uuid; return;
+  end if;
+  insert into private.crm_pilot_candidates(lead_id,created_by,seller_user_id)
+  values(v_capture.lead_id,p_actor,v_target) on conflict do nothing returning crm_pilot_candidates.lead_id into v_inserted;
+  return query select (case when v_inserted is null then 'already_pilot' else 'pilot_saved' end)::text,v_capture.lead_id;
+end $$;
+revoke all on function public.crm_register_pilot_candidate(uuid,text,text,jsonb,timestamptz,uuid) from public,anon,authenticated;
+grant execute on function public.crm_register_pilot_candidate(uuid,text,text,jsonb,timestamptz,uuid) to service_role;
+
+create function public.crm_list_pilot_candidates(p_actor uuid)
+returns table(lead_id uuid,company_name text,cvr_number text,seller_name text,lead_status text,registered_at timestamptz)
+language sql stable security invoker set search_path=''
+as $$
+ select l.id,l.company_name,l.cvr_number,a.name,l.status::text,c.created_at
+ from private.crm_pilot_candidates c
+ join public.leads l on l.id=c.lead_id and l.crm_seller_user_id=c.seller_user_id
+ join private.crm_sellers s on s.user_id=c.seller_user_id
+ join public.partner_agents a on a.id=s.partner_agent_id and l.partner_agent_id=a.id and l.partner_id=a.partner_id
+ join public.partners p on p.id=a.partner_id
+ where s.enabled and a.active and p.status='active'
+ and (c.seller_user_id=p_actor or exists(select 1 from private.crm_assignment_managers m where m.user_id=p_actor and m.enabled))
+ order by c.created_at desc,l.id
+ limit 100;
+$$;
+revoke all on function public.crm_list_pilot_candidates(uuid) from public,anon,authenticated;
+grant execute on function public.crm_list_pilot_candidates(uuid) to service_role;
