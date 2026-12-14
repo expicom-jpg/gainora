@@ -4,6 +4,7 @@ import type { Database } from "@/lib/database.types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { plannerDays } from "./dates";
 import { PlannerForm, PlannerItemAction } from "./planner-form";
+import PlannerDemo from "./planner-demo";
 
 type Item = Database["public"]["Tables"]["personal_planner_items"]["Row"];
 
@@ -51,7 +52,7 @@ export default async function PlannerPage() {
     <h1>Mit arbejdsbord</h1>
     <p className="lead">Dine opgaver og aftaler i dansk tid. Lokale opgaver og aftaler ændrer ikke Google Kalender.</p>
     <WorkspaceOverview user={user} />
-    {error ? <p role="alert" className="notice">Planen kunne ikke hentes. Prøv at genindlæse siden.</p> :
+    {error ? (process.env.VERCEL_ENV === "preview" ? <PlannerDemo days={days} /> : <p role="alert" className="notice">Planen kunne ikke hentes. Prøv at genindlæse siden.</p>) :
       <div className="planner-grid">
         <div className="planner-days">
           {overdue.length > 0 && <section className="card">
