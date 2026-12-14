@@ -4,6 +4,7 @@ import { prioritizeLead, summarizePipeline, type LeadSignal } from "@/lib/sales/
 import { canLookupCvr, lookupCvr } from "@/lib/sales/cvr";
 import { canCaptureCrm, crmCaptureConfig } from "@/lib/sales/crm-capture";
 import CrmCaptureButton from "./crm-capture-button";
+import { getCrmSellerOptions } from "@/lib/sales/crm-sellers-server";
 import { requirePageUser } from "@/lib/auth-page";
 import WorkspaceOverview from "../workspace-overview";
 
@@ -35,6 +36,7 @@ export default async function SalesWorkbenchPage({searchParams}: {searchParams: 
   const user = await requirePageUser();
   const cvrAvailable=canLookupCvr(user);
   const captureAllowed=canCaptureCrm(user,crmCaptureConfig());
+  const crmSellers=captureAllowed?await getCrmSellerOptions(user):[];
   const {cvr}=await searchParams;
   const result=cvrAvailable && cvr!==undefined ? await lookupCvr(cvr,process.env.CVR_API_KEY!) : null;
   const metrics = summarizePipeline(demoLeads);
@@ -57,7 +59,7 @@ export default async function SalesWorkbenchPage({searchParams}: {searchParams: 
         <dt>Brancher</dt><dd>{result.profile.branches.length ? result.profile.branches.map((b,i)=><div key={i}>{[b.code,b.label].filter(Boolean).join(" · ")}</div>) : "Ikke oplyst"}</dd>
         <dt>Reklamebeskyttelse</dt><dd>{result.profile.advertisingProtection==="protected" ? "Reklamebeskyttet – CVR-kontaktdata må ikke bruges til markedsføring" : result.profile.advertisingProtection==="unprotected" ? "Ikke reklamebeskyttet i CVR – kontaktgrundlag skal stadig kontrolleres" : "Ukendt – kontakt må ikke baseres på dette opslag"}</dd>
         <dt>Hentet</dt><dd>{new Date(result.profile.retrievedAt).toLocaleString("da-DK",{timeZone:"Europe/Copenhagen"})}</dd></dl>
-        <p className="muted">Ingen automatisk kontakt, ejerpersoner eller regnskabsdata.</p><CrmCaptureButton key={result.cvr} cvr={result.cvr} enabled={captureAllowed && result.status?.toLowerCase()==="aktiv"}/></div> : <p className="muted">Udvidede registerfelter er ikke tilgængelige i dette opslag.</p>}</> : result.kind==="invalid" ? "Indtast et gyldigt CVR-nummer." : result.kind==="missing" ? "Ingen aktuel virksomhed fundet." : result.kind==="ambiguous" ? "Registerdata kunne ikke entydigt identificeres." : result.kind==="unavailable" ? "CVR-opslaget kunne ikke gennemføres. Testkode: " + result.code : "CVR-opslaget kunne ikke gennemføres."}</div>}
+        <p className="muted">Ingen automatisk kontakt, ejerpersoner eller regnskabsdata.</p><CrmCaptureButton key={result.cvr} cvr={result.cvr} enabled={captureAllowed && crmSellers.length>0 && result.status?.toLowerCase()==="aktiv"} sellers={crmSellers}/></div> : <p className="muted">Udvidede registerfelter er ikke tilgængelige i dette opslag.</p>}</> : result.kind==="invalid" ? "Indtast et gyldigt CVR-nummer." : result.kind==="missing" ? "Ingen aktuel virksomhed fundet." : result.kind==="ambiguous" ? "Registerdata kunne ikke entydigt identificeres." : result.kind==="unavailable" ? "CVR-opslaget kunne ikke gennemføres. Testkode: " + result.code : "CVR-opslaget kunne ikke gennemføres."}</div>}
     </section>}
     <div className="grid" style={{marginTop:18}}>
       <section className="card"><div className="muted">Aktive demo-leads</div><div className="metric">{metrics.active}</div></section>

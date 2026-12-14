@@ -1,5 +1,6 @@
 import type { CvrLookupResult } from "./cvr";
 type Env = Record<string,string|undefined>;
+export type SellerOption = {id:string;name:string};
 type Viewer = {id?:string|null;email_confirmed_at?:string|null};
 type Config = {origin:string;url:string;key:string;allowed:Set<string>};
 function hostedProject(value:string|undefined): URL|null {
