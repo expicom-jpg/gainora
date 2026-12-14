@@ -1,7 +1,8 @@
 import { canViewFounderDemo } from "@/lib/founder-demo";
+import {canViewSalesDemo} from "@/lib/sales-demo";
 
 type Env = Record<string, string | undefined>;
-type Viewer = { id?: string | null; email_confirmed_at?: string | null };
+type Viewer = { id?: string | null; email?:string|null;email_confirmed_at?: string | null };
 type FailureCode = "AUTH" | "HTTP" | "GRAPHQL" | "SCHEMA" | "NETWORK" | "CONFIG";
 export type CvrProfile = { companyForm: string | null; started: string | null; ceased: string | null; address: string | null; city: string | null; municipality: string | null; branches: {code:string|null;label:string|null}[]; advertisingProtection: "protected" | "unprotected" | "unknown"; retrievedAt: string };
 export type CvrLookupResult =
@@ -12,7 +13,7 @@ export type CvrLookupResult =
 export function canLookupCvr(user: Viewer, env: Env = process.env): boolean {
   return env.VERCEL_ENV === "preview" && env.NEXT_PUBLIC_APP_ENV === "staging" &&
     env.REAL_CUSTOMER_DATA_READY === "false" && env.CVR_LOOKUP_ENABLED === "true" &&
-    Boolean(env.CVR_API_KEY?.trim()) && canViewFounderDemo(user, env.GAINORA_FOUNDER_DEMO_USER_ID);
+    Boolean(env.CVR_API_KEY?.trim()) && (canViewFounderDemo(user, env.GAINORA_FOUNDER_DEMO_USER_ID)||canViewSalesDemo(user,env));
 }
 
 export function normalizeCvr(value: unknown): string | null {
