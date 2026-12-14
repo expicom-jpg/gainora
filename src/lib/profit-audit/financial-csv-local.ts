@@ -1,7 +1,8 @@
 import type{FinancialRow}from "./types";
 import {parseRecords} from "./invoice-csv-preview";
 export type FinancialCsvTable={headers:string[]; records:{line:number;cells:string[]}[];delimiter:","|";"};
-export type FinancialCsvMapping={account:number;amount:number;description:number;date:number;sign:"revenue-positive"|"revenue-negative";decimal:"comma"|"dot"};
+export type FinancialCsvMapping={account:number;accountCode?:number;amount:number;debit?:number;credit?:number;mode?:"signed"|"debit-credit";description:number;date:number;sign:"revenue-positive"|"revenue-negative";decimal:"comma"|"dot"};
+export type CsvFormat="journal"|"debit-credit"|"invoice"|"balance"|"financial"|"unknown";
 const MAX_BYTES=3_000_000,MAX_ROWS=10000;
 export function readFinancialCsv(text:string):FinancialCsvTable{
   if(new TextEncoder().encode(text).length>MAX_BYTES)throw new Error("Filen er for stor (maks. 3 MB).");
@@ -17,9 +18,36 @@ export function readFinancialCsv(text:string):FinancialCsvTable{
   return options[0];
 }
 const normalize=(x:string)=>x.toLowerCase().trim().replace(/[ _-]/g,"");
+function find(table:FinancialCsvTable,aliases:string[]):number{
+ for(const alias of aliases){const hits=table.headers.map(normalize).map((h,i)=>h===alias?i:-1).filter(i=>i>=0);if(hits.length===1)return hits[0];if(hits.length>1)return -1;}
+ return -1;
+}
+export function detectFinancialCsv(table:FinancialCsvTable):CsvFormat{
+ const h=new Set(table.headers.map(normalize)),has=(names:string[])=>names.some(n=>h.has(n));
+ const account=has(["konto","kontonr","kontonavn","account","accountname","accountnumber","kontonummer"]);
+ const amount=has(["beløb","beloeb","amount","nettobeløb","netto","amountdkk"]);
+ if(has(["invoiceid","fakturanr","fakturanummer","invoice number","invoicenumber"])&&has(["quantity","antal"])&&has(["unitprice","enhedspris"]))return "invoice";
+ if(account&&has(["debet","debit"])&&has(["kredit","credit"]))return "debit-credit";
+ if(account&&amount&&has(["bilag","bilagstype","voucher","voucherid","journalreference"])&&has(["dato","date","transactiondate","bogføringsdato"]))return "journal";
+ if(account&&has(["saldo","balance","slutsaldo"])&&!has(["bilag","voucher","voucherid"]))return "balance";
+ if(account&&amount)return "financial";
+ return "unknown";
+}
 export function suggestFinancialMapping(table:FinancialCsvTable):FinancialCsvMapping{
- const get=(aliases:string[])=>{const found=table.headers.map(normalize).map((h,i)=>aliases.includes(h)?i:-1).filter(i=>i>=0);return found.length===1?found[0]:-1;};
- return {account:get(["account","accountname","kontonavn","kontotekst","konto","kontoplan"]),amount:get(["amount","beløb","beloeb","nettobeløb","netto","amountdkk"]),description:get(["description","tekst","beskrivelse","posteringstekst"]),date:get(["transactiondate","date","dato","bogføringsdato","bogfoeringsdato"]),sign:"revenue-positive",decimal:table.delimiter===";"?"comma":"dot"};
+ const format=detectFinancialCsv(table);
+ const label=find(table,["kontonavn","accountname","kontotekst","kontobeskrivelse","accountdescription","account","konto","kontoplan"]);
+ const code=find(table,["kontonummer","kontonr","accountnumber","accountno","konto"]);
+ return {account:label,accountCode:code===label?-1:code,amount:find(table,["beløb","beloeb","amount","nettobeløb","netto","amountdkk"]),
+   debit:find(table,["debet","debit"]),credit:find(table,["kredit","credit"]),mode:format==="debit-credit"?"debit-credit":"signed",
+   description:find(table,["description","tekst","beskrivelse","posteringstekst"]),date:find(table,["transactiondate","date","dato","bogføringsdato","bogfoeringsdato"]),
+   sign:format==="journal"||format==="debit-credit"?"revenue-negative":"revenue-positive",decimal:table.delimiter===";"?"comma":"dot"};
+}
+function parseAmount(s:string,decimal:"comma"|"dot",allowBlank=false):number{
+ const value=s.trim();if(!value&&allowBlank)return 0;
+ // Thousand-grouping is accepted only when it matches the explicitly selected convention.
+ const re=decimal==="comma"?/^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/:/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/;
+ if(!re.test(value))return NaN;
+ return Number(decimal==="comma"?value.replaceAll(".","").replace(",","."):value.replaceAll(",",""));
 }
 function dateValue(raw:string):string|null{
  const value=raw.trim();if(!value)return null;
@@ -31,17 +59,21 @@ function dateValue(raw:string):string|null{
  return iso;
 }
 export function mapFinancialCsv(table:FinancialCsvTable,mapping:FinancialCsvMapping):{rows:FinancialRow[];errors:{line:number;message:string}[]}{
- const indexes=[mapping.account,mapping.amount,mapping.description,mapping.date].filter(i=>i!==-1);
- if(mapping.account<0||mapping.amount<0||indexes.some(i=>!Number.isInteger(i)||i<0||i>=table.headers.length)||new Set(indexes).size!==indexes.length)
-  return{rows:[],errors:[{line:1,message:"Vælg forskellige kolonner for kontonavn og beløb; øvrige er valgfrie."}]};
+ const debitMode=mapping.mode==="debit-credit",debit=mapping.debit??-1,credit=mapping.credit??-1,code=mapping.accountCode??-1;
+ const indexes=[mapping.account,code,...(debitMode?[debit,credit]:[mapping.amount]),mapping.description,mapping.date].filter(i=>i!==-1);
+ if(mapping.account<0||(debitMode?(debit<0||credit<0):mapping.amount<0)||indexes.some(i=>!Number.isInteger(i)||i<0||i>=table.headers.length)||new Set(indexes).size!==indexes.length)
+  return{rows:[],errors:[{line:1,message:"Vælg forskellige kolonner for konto og beløb (eller debet/kredit); øvrige er valgfrie."}]};
  const rows:FinancialRow[]=[],errors:{line:number;message:string}[]=[];
  for(const {line,cells} of table.records){
-   const account=cells[mapping.account].trim(),raw=cells[mapping.amount].trim();
-   const isNumber=mapping.decimal==="comma"?/^[+-]?\d+(?:,\d{1,2})?$/.test(raw):/^[+-]?\d+(?:\.\d{1,2})?$/.test(raw);
-   const n=Number(mapping.decimal==="comma"?raw.replace(",","."):raw);
-   if(!account||account.length>200||!isNumber||!Number.isFinite(n)||Math.abs(n)>1e12){
-     errors.push({line,message:"Kontonavn eller beløb er ugyldigt. Brug tal uden tusindtalsseparator."});continue;
-   }
+   const label=cells[mapping.account].trim(),number=code>=0?cells[code].trim():"";
+   const account=number?number+" · "+label:label;
+   let n:number;
+   if(debitMode){
+      const d=parseAmount(cells[debit],mapping.decimal,true),c=parseAmount(cells[credit],mapping.decimal,true);
+      if(!Number.isFinite(d)||!Number.isFinite(c)||d<0||c<0||(d>0&&c>0)){errors.push({line,message:"Ugyldig debet/kredit: én ikke-negativ beløbskolonne pr. postering."});continue;}
+      n=d-c;
+   } else n=parseAmount(cells[mapping.amount],mapping.decimal);
+   if(!label||account.length>200||!Number.isFinite(n)||Math.abs(n)>1e12){errors.push({line,message:"Kontonavn eller beløb er ugyldigt. Kontrollér decimaltegn og tusindtalsformat."});continue;}
    try{const transactionDate=mapping.date>=0?dateValue(cells[mapping.date]):null;
       const description=mapping.description>=0?cells[mapping.description].trim().slice(0,500):"";
       rows.push({account,description,amount:mapping.sign==="revenue-negative"?-n:n,transactionDate});
