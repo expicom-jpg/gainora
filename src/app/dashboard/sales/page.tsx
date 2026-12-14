@@ -54,7 +54,7 @@ export default async function SalesWorkbenchPage({searchParams}: {searchParams: 
     <section className="card" style={{marginTop:18}}>
       <h2>Økonomisk rådgivning og Profit Audit</h2>
       <p className="muted">Gennemfør hele salgsdialogens testflow: økonomiske data, Profit Audit og fund. Brug kun syntetiske eller anonymiserede testdata. CVR-opslag er ikke i sig selv økonomisk dokumentation.</p>
-      <div className="actions"><Link className="btn secondary" href="/dashboard/imports/new#invoice-csv">Økonomisk import</Link><Link className="btn" href="/dashboard/imports/new#profit-audit-demo">Kør Profit Audit (demo)</Link><Link className="btn secondary" href="/dashboard/opportunities">Se muligheder</Link></div>
+      <div className="actions"><Link className="btn secondary" href="/dashboard/imports/new#financial-csv">Økonomisk import</Link><Link className="btn" href="/dashboard/imports/new#profit-audit-demo">Kør Profit Audit (demo)</Link><Link className="btn secondary" href="/dashboard/opportunities">Se muligheder</Link></div>
     </section>
     {cvrAvailable && <section className="card" style={{marginTop:18}}>
       <h2>Live CVR-opslag · test</h2><p className="muted">Slå en offentlig virksomhed op via Datafordeleren. Ingen registrering i CRM, ingen ejerpersoner og ingen regnskabstal.</p>
