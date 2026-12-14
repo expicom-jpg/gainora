@@ -19,7 +19,7 @@ type WorkspaceUser = { id: string; email?: string | null; email_confirmed_at?: s
 type CalendarRef = { id: string; label: string };
 export type WorkspaceConfig = {
   clientId: string; clientSecret: string; redirectUri: string; origin: string;
-  key: Buffer; allowedEmails: Set<string>; calendars: CalendarRef[]; gmailEnabled: boolean;
+  key: Buffer; allowedEmails: Set<string>; accountBindings: Map<string,{appEmail:string;googleEmail:string}>; calendars: CalendarRef[]; gmailEnabled: boolean;
 };
 type StateData = { userId: string; email: string; state: string; verifier: string; expiresAt: number; feature: WorkspaceFeature };
 type AccessData = { userId: string; email: string; accessToken: string; expiresAt: number };
@@ -39,6 +39,19 @@ export function workspaceConfig(env: Record<string, string | undefined> = proces
     if (key.length !== 32 || !env.GOOGLE_WORKSPACE_CLIENT_ID || !env.GOOGLE_WORKSPACE_CLIENT_SECRET) return null;
     const allowedEmails = new Set((env.GOOGLE_WORKSPACE_ALLOWED_EMAILS ?? "").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
     if (!allowedEmails.size || [...allowedEmails].some(x=>!(/^[a-z0-9._%+-]+@gainora\.dk$/.test(x)))) return null;
+    const bindingInput = record(JSON.parse(env.GOOGLE_WORKSPACE_ACCOUNT_BINDINGS ?? "{}"));
+    if (!bindingInput || Object.keys(bindingInput).length > 2) return null;
+    const accountBindings = new Map<string,{appEmail:string;googleEmail:string}>();
+    const reservedEmails = new Set<string>();
+    for (const [id, raw] of Object.entries(bindingInput)) {
+      const binding = record(raw);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || !binding ||
+          typeof binding.appEmail !== "string" || typeof binding.googleEmail !== "string") return null;
+      const appEmail = binding.appEmail.trim().toLowerCase(), googleEmail = binding.googleEmail.trim().toLowerCase();
+      if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}$/.test(appEmail) || !allowedEmails.has(googleEmail) || reservedEmails.has(googleEmail)) return null;
+      accountBindings.set(id,{appEmail,googleEmail});
+      reservedEmails.add(googleEmail);
+    }
     const input: unknown = JSON.parse(env.GOOGLE_WORKSPACE_CALENDARS ?? "{}");
     const entries = record(input);
     if (!entries || Object.keys(entries).length > MAX_CALENDARS) return null;
@@ -47,11 +60,20 @@ export function workspaceConfig(env: Record<string, string | undefined> = proces
       if (!SHARED_LABELS.includes(label) || typeof id !== "string" || !/^[a-z0-9_-]+@group\.calendar\.google\.com$/i.test(id) || id.length > 254 || calendars.some(c=>c.id===id)) return null;
       calendars.push({ label, id });
     }
-    return { clientId: env.GOOGLE_WORKSPACE_CLIENT_ID, clientSecret: env.GOOGLE_WORKSPACE_CLIENT_SECRET, redirectUri: redirect.href, origin: redirect.origin, key, allowedEmails, calendars, gmailEnabled: env.GOOGLE_WORKSPACE_GMAIL_DRAFTS_ENABLED === "true" };
+    return { clientId: env.GOOGLE_WORKSPACE_CLIENT_ID, clientSecret: env.GOOGLE_WORKSPACE_CLIENT_SECRET, redirectUri: redirect.href, origin: redirect.origin, key, allowedEmails, accountBindings, calendars, gmailEnabled: env.GOOGLE_WORKSPACE_GMAIL_DRAFTS_ENABLED === "true" };
   } catch { return null; }
 }
-export function eligibleUser(user: WorkspaceUser, config: WorkspaceConfig): boolean {
-  return Boolean(user.id && user.email_confirmed_at && user.email && config.allowedEmails.has(user.email.toLowerCase()));
+export function expectedGoogleEmail(user: WorkspaceUser, config: WorkspaceConfig): string | null {
+  if (!user.id || !user.email_confirmed_at || !user.email) return null;
+  const email = user.email.toLowerCase();
+  const binding = config.accountBindings.get(user.id);
+  if (binding) return binding.appEmail === email && config.allowedEmails.has(binding.googleEmail) ? binding.googleEmail : null;
+  // A specifically bound mailbox cannot be attached by another app identity.
+  if ([...config.accountBindings.values()].some(b=>b.googleEmail===email)) return null;
+  return config.allowedEmails.has(email) ? email : null;
+}
+export function eligibleUser(user:WorkspaceUser,config:WorkspaceConfig):boolean {
+  return expectedGoogleEmail(user,config)!==null;
 }
 function seal(key: Buffer, purpose: string, data: unknown) {
   const nonce = randomBytes(12);
@@ -71,15 +93,15 @@ function open(key: Buffer, purpose: string, encoded: string | undefined): JsonRe
     return record(JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)),decipher.final()]).toString("utf8")));
   } catch { return null; }
 }
-function bound(data: JsonRecord | null, user: WorkspaceUser, now: number): data is JsonRecord {
-  return Boolean(data && data.userId === user.id && data.email === user.email?.toLowerCase() && typeof data.expiresAt === "number" && Number.isFinite(data.expiresAt) && data.expiresAt > now);
+function bound(data: JsonRecord | null, user: WorkspaceUser, config:WorkspaceConfig, now: number): data is JsonRecord {
+  return Boolean(data && data.userId === user.id && data.email === expectedGoogleEmail(user,config) && typeof data.expiresAt === "number" && Number.isFinite(data.expiresAt) && data.expiresAt > now);
 }
 export function startAuthorization(config: WorkspaceConfig, user: WorkspaceUser, now = Date.now(), feature: WorkspaceFeature = "calendar") {
   if (!eligibleUser(user, config) || !featureAvailable(config,feature)) throw new Error("NOT_ALLOWED");
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const data: StateData = { userId: user.id, email: user.email!.toLowerCase(), state, verifier, expiresAt: now + 600_000, feature };
+  const data: StateData = { userId: user.id, email: expectedGoogleEmail(user,config)!, state, verifier, expiresAt: now + 600_000, feature };
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
     client_id: config.clientId, redirect_uri: config.redirectUri, response_type: "code",
@@ -90,24 +112,24 @@ export function startAuthorization(config: WorkspaceConfig, user: WorkspaceUser,
 }
 export function verifiedFlow(config: WorkspaceConfig, user: WorkspaceUser, cookie: string | undefined, state: string | null, now = Date.now()): {verifier:string; feature:WorkspaceFeature} | null {
   const data = open(config.key, "state", cookie);
-  if (!eligibleUser(user, config) || !bound(data,user,now) || typeof data.state !== "string" || typeof data.verifier !== "string" || !state || (data.feature !== "calendar" && data.feature !== "gmail") || !featureAvailable(config,data.feature)) return null;
+  if (!eligibleUser(user, config) || !bound(data,user,config,now) || typeof data.state !== "string" || typeof data.verifier !== "string" || !state || (data.feature !== "calendar" && data.feature !== "gmail") || !featureAvailable(config,data.feature)) return null;
   const a = Buffer.from(data.state), b = Buffer.from(state);
   return a.length === b.length && timingSafeEqual(a,b) ? {verifier:data.verifier,feature:data.feature} : null;
 }
 export function verifyState(config: WorkspaceConfig, user: WorkspaceUser, cookie: string | undefined, state: string | null, now = Date.now()) { return verifiedFlow(config,user,cookie,state,now)?.verifier ?? null; }
 export function verifiedGoogleIdentity(profile: unknown, user: WorkspaceUser, config: WorkspaceConfig) {
   const p = record(profile);
-  return eligibleUser(user, config) && p?.email_verified === true && p.hd === HOSTED_DOMAIN && typeof p.email === "string" && p.email.toLowerCase() === user.email!.toLowerCase() && typeof p.sub === "string" && p.sub.length > 0;
+  return eligibleUser(user, config) && p?.email_verified === true && p.hd === HOSTED_DOMAIN && typeof p.email === "string" && p.email.toLowerCase() === expectedGoogleEmail(user,config) && typeof p.sub === "string" && p.sub.length > 0;
 }
 export function sealAccess(config: WorkspaceConfig, user: WorkspaceUser, accessToken: string, expiresIn: number, now = Date.now(), feature: WorkspaceFeature = "calendar") {
   if (!eligibleUser(user, config) || !featureAvailable(config,feature) || !accessToken || accessToken.length > 2000 || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new Error("INVALID_TOKEN");
   const ttl = Math.min(Math.floor(expiresIn), 3300);
-  const data: AccessData = { userId: user.id, email: user.email!.toLowerCase(), accessToken, expiresAt: now + ttl * 1000 };
+  const data: AccessData = { userId: user.id, email: expectedGoogleEmail(user,config)!, accessToken, expiresAt: now + ttl * 1000 };
   return { cookie: seal(config.key, accessPurpose(feature), data), ttl };
 }
 export function readAccess(config: WorkspaceConfig, user: WorkspaceUser, cookie: string | undefined, now = Date.now(), feature: WorkspaceFeature = "calendar"): string | null {
   const data = open(config.key,accessPurpose(feature),cookie);
-  return eligibleUser(user,config) && featureAvailable(config,feature) && bound(data,user,now) && typeof data.accessToken === "string" && data.accessToken.length > 0 ? data.accessToken : null;
+  return eligibleUser(user,config) && featureAvailable(config,feature) && bound(data,user,config,now) && typeof data.accessToken === "string" && data.accessToken.length > 0 ? data.accessToken : null;
 }
 async function googleJson(url: URL | string, options: RequestInit = {}): Promise<unknown> {
   const response = await fetch(url, { ...options, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000) });
@@ -173,7 +195,7 @@ export function buildDraftMime(from: string, input: DraftInput) {
 }
 export async function createGmailDraft(config:WorkspaceConfig,user:WorkspaceUser,accessToken:string,input:DraftInput) {
   if (!featureAvailable(config,"gmail") || !eligibleUser(user,config)) throw new Error("NOT_ALLOWED");
-  const raw=buildDraftMime(user.email!,input);
+  const raw=buildDraftMime(expectedGoogleEmail(user,config)!,input);
   const draft=record(await googleJson("https://gmail.googleapis.com/gmail/v1/users/me/drafts",{
     method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({message:{raw}})
   }));

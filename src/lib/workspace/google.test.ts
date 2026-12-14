@@ -129,3 +129,31 @@ describe("Gmail pilot draft-only controls",()=>{
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Explicit verified account binding",()=>{
+ const id="00000000-0000-4000-8000-000000000099";
+ const founder={id,email:"private@example.org",email_confirmed_at:"verified"};
+ const binding=workspaceConfig({...env,GOOGLE_WORKSPACE_ACCOUNT_BINDINGS:JSON.stringify({[id]:{appEmail:founder.email,googleEmail:"first@gainora.dk"}})})!;
+ const profile={sub:"google-id",email:"first@gainora.dk",email_verified:true,hd:"gainora.dk"};
+ it("allows only the explicitly mapped app identity and verified firm Google account",()=>{
+  expect(eligibleUser(founder,binding)).toBe(true);
+  expect(eligibleUser({...founder,id:"another"},binding)).toBe(false);
+  expect(eligibleUser({...founder,email:"different@example.org"},binding)).toBe(false);
+  expect(eligibleUser({...founder,email_confirmed_at:null},binding)).toBe(false);
+  expect(eligibleUser(user,binding)).toBe(false);
+  expect(verifiedGoogleIdentity(profile,founder,binding)).toBe(true);
+  expect(verifiedGoogleIdentity({...profile,email:founder.email},founder,binding)).toBe(false);
+  expect(startAuthorization(binding,founder,1000).url.searchParams.get("login_hint")).toBe("first@gainora.dk");
+ });
+ it("invalidates state and tokens when mapping is removed or changed",()=>{
+  const flow=startAuthorization(binding,founder,1000), access=sealAccess(binding,founder,"token",3600,1000);
+  expect(verifyState(binding,founder,flow.cookie,flow.url.searchParams.get("state"),2000)).not.toBeNull();
+  expect(readAccess(binding,founder,access.cookie,2000)).toBe("token");
+  expect(readAccess(config,founder,access.cookie,2000)).toBeNull();
+  expect(verifyState(config,founder,flow.cookie,flow.url.searchParams.get("state"),2000)).toBeNull();
+ });
+ it("rejects malformed or unapproved mappings",()=>{
+  expect(workspaceConfig({...env,GOOGLE_WORKSPACE_ACCOUNT_BINDINGS:JSON.stringify({[id]:{appEmail:founder.email,googleEmail:"not-allowed@gainora.dk"}})})).toBeNull();
+  expect(workspaceConfig({...env,GOOGLE_WORKSPACE_ACCOUNT_BINDINGS:'{"invalid":{"appEmail":"a@example.org","googleEmail":"first@gainora.dk"}}'})).toBeNull();
+ });
+});

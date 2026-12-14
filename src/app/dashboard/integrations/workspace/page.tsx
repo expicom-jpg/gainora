@@ -27,7 +27,7 @@ export default async function WorkspacePage({searchParams}:{searchParams:Promise
     {!allowed?<section className="card"><h2>Integration afventer godkendelse</h2><p>Google-forbindelsen er ikke aktiveret for denne konto. Din almindelige Gainora-planlægning fungerer uafhængigt.</p></section>:
       <section className="card">
         <h2>{token?"Forbundet til Google":"Forbind din Gainora-konto"}</h2>
-        {connection==="denied" && <p role="alert" className="notice">Forbindelsen blev ikke godkendt. Vælg den samme verificerede firmakonto som dit Gainora-login og prøv igen.</p>}
+        {connection==="denied" && <p role="alert" className="notice">Forbindelsen blev ikke godkendt. Vælg den verificerede Gainora-firmakonto, som er godkendt til dit Gainora-login, og prøv igen.</p>}
         <p className="muted">Kortvarig forbindelse. Du kan blive bedt om at forbinde igen, når sessionen udløber. Adgang til Google uden for denne session gemmes ikke.</p>
         <form method="post" action="/api/workspace/google/start"><button type="submit">{token?"Forbind igen":"Forbind Google Kalender"}</button></form>
         {token && <form method="post" action="/api/workspace/google/disconnect"><button type="submit">Afbryd alle Google-forbindelser</button></form>}
