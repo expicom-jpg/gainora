@@ -42,8 +42,10 @@ export function suggestAccountClasses(rows:FinancialRow[]):Map<string,AccountCla
  const result=new Map<string,AccountClass>();
  for(const {account} of accountNets(rows)){
    const label=account.replace(/^\d+\s*·\s*/,"").toLocaleLowerCase("da-DK").trim();
-   if(/^(bank|kasse|debitor|kreditor|mellemregning|salgsmoms|købsmoms|moms|egenkapital|tilgodehavender|skyldig|likvider|gæld|balance|sum\b|total\b|resultat\b)/.test(label))result.set(account,"ignore");
-   else if(/^(omsætning|nettoomsætning|salg af|salg$|salgsindtægt|revenue|sales$)/.test(label))result.set(account,"revenue");
+   if(/^(bankgebyr|bankomkostning|betalingsgebyr|kortgebyr|renteudgift|renteomkostning|gebyr|abonnement|telefon|internet|revision|bogføring|revisor|konsulent|el og varme|elektricitet|vedligeholdelse|rengøring|leasingydelse|kontorartikler|kontorhold|rejseomkostning|transportomkostning|brændstof|pension|feriepenge)/.test(label))result.set(account,"expense");
+   else if(/^(bankrente|renteindtægt|renteindtjening|lagerregulering|varelagerregulering)/.test(label))continue;
+   else if(/^(bank|kasse|debitor|kreditor|mellemregning|salgsmoms|købsmoms|moms|egenkapital|tilgodehavender|skyldig|likvider|gæld|balance|anlægsaktiver|omsætningsaktiver|aktiver i alt|passiver i alt|varelager$|lagerbeholdning$|akkumulerede afskrivninger|sum\b|total\b|resultat\b)/.test(label))result.set(account,"ignore");
+   else if(/^(omsætning|nettoomsætning|salg af|salg$|salgsindtægt|honorarindtægt|serviceindtægt|revenue|sales$)/.test(label))result.set(account,"revenue");
    else if(/^(vareforbrug|varekøb|indkøb|fragt|told\b|løn\b|personale|husleje|arbejdstøj|annoncer|reklame|markedsføring|porto|småanskaffelser|software|forsikring|afskrivning|valutakursdifferencer, import|cost of goods|rent\b|payroll)/.test(label))result.set(account,"expense");
  }
  return result;

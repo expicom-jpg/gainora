@@ -1,5 +1,5 @@
 import{describe,it,expect}from"vitest";
-import{readFinancialCsv,detectFinancialCsv,suggestFinancialMapping,mapFinancialCsv}from "./financial-csv-local";
+import{readFinancialCsv,detectFinancialCsv,suggestFinancialMapping,mapFinancialCsv,prepareFinancialCsv}from "./financial-csv-local";
 import{runProfitAudit}from "./engine";
 import{classifyFinancialRows,suggestAccountClasses}from "./financial-account-classification";
 import{analyzeFinancialRows}from "./analysis";
@@ -32,5 +32,21 @@ describe("local finance CSV",()=>{
   expect(mapFinancialCsv(t,suggestFinancialMapping(t)).errors.length).toBe(1);
   expect(mapFinancialCsv(t,{...suggestFinancialMapping(t),account:1,amount:1}).rows).toEqual([]);
   expect(()=>readFinancialCsv("a;b\nx;y;z")).toThrow();
+ });
+});
+
+describe("automatic finance setup",()=>{
+ it("automatically processes a recognized booking journal without reviewing entries",()=>{
+  const t=readFinancialCsv("Konto;Kontonavn;Dato;Bilag;Beløb\n1000;Salg af varer;2026-01-01;1;-1000.00\n2000;Vareforbrug;2026-01-01;2;200.00\n2100;Bankgebyrer;2026-01-01;2;10.00\n55000;Bank;2026-01-01;3;790.00");
+  const setup=prepareFinancialCsv(t);expect(setup.requiresReview).toBe(false);expect(setup.mapping.decimal).toBe("dot");
+  const p=mapFinancialCsv(t,setup.mapping);expect(p.errors).toEqual([]);
+  const c=classifyFinancialRows(p.rows,suggestAccountClasses(p.rows));expect(c.errors).toEqual([]);expect(c.ignored).toBe(1);expect(analyzeFinancialRows(c.rows)).toMatchObject({revenue:1000,costs:210,profit:790});
+ });
+ it("does not automatically accept ambiguous formats or classify unknown account names",()=>{
+  const t=readFinancialCsv("Konto;Beløb\nSalg;1000\nX999;-100");
+  const setup=prepareFinancialCsv(t);expect(setup.requiresReview).toBe(true);
+  const p=mapFinancialCsv(t,setup.mapping);const classes=suggestAccountClasses(p.rows);
+  expect(classes.has("X999")).toBe(false);expect(classifyFinancialRows(p.rows,classes).errors).toContain("Klassificér konto: X999");
+  expect(prepareFinancialCsv(readFinancialCsv("Konto;Saldo\nBank;100")).requiresReview).toBe(true);
  });
 });

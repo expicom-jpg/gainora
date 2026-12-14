@@ -27,9 +27,9 @@ export function detectFinancialCsv(table:FinancialCsvTable):CsvFormat{
  const account=has(["konto","kontonr","kontonavn","account","accountname","accountnumber","kontonummer"]);
  const amount=has(["beløb","beloeb","amount","nettobeløb","netto","amountdkk"]);
  if(has(["invoiceid","fakturanr","fakturanummer","invoice number","invoicenumber"])&&has(["quantity","antal"])&&has(["unitprice","enhedspris"]))return "invoice";
+ if(account&&has(["saldo","balance","slutsaldo"])&&!has(["bilag","voucher","voucherid"]))return "balance";
  if(account&&has(["debet","debit"])&&has(["kredit","credit"]))return "debit-credit";
  if(account&&amount&&has(["bilag","bilagstype","voucher","voucherid","journalreference"])&&has(["dato","date","transactiondate","bogføringsdato"]))return "journal";
- if(account&&has(["saldo","balance","slutsaldo"])&&!has(["bilag","voucher","voucherid"]))return "balance";
  if(account&&amount)return "financial";
  return "unknown";
 }
@@ -80,4 +80,19 @@ export function mapFinancialCsv(table:FinancialCsvTable,mapping:FinancialCsvMapp
    }catch{errors.push({line,message:"Ugyldig dato. Brug ÅÅÅÅ-MM-DD eller DD-MM-ÅÅÅÅ."});}
  }
  return{rows,errors};
+}
+
+/** Automatic setup for recognizable booking exports. Unknown formats and balance
+ * snapshots still require a single explicit format/period confirmation. */
+export function prepareFinancialCsv(table:FinancialCsvTable){
+ const format=detectFinancialCsv(table);
+ let mapping=suggestFinancialMapping(table);
+ if(format!=="invoice"){
+   const first=mapFinancialCsv(table,mapping);
+   if(first.errors.length){
+     const alternative:FinancialCsvMapping={...mapping,decimal:mapping.decimal==="comma"?"dot":"comma"};
+     if(!mapFinancialCsv(table,alternative).errors.length)mapping=alternative;
+   }
+ }
+ return {mapping,requiresReview:format!=="journal"&&format!=="debit-credit"};
 }
