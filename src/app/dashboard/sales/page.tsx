@@ -1,6 +1,7 @@
 import { analyzePublicProfile, type PublicCompanyProfile } from "@/lib/sales/public-company-profile";
 import { prioritizeLead, summarizePipeline, type LeadSignal } from "@/lib/sales/workbench";
 
+import { canLookupCvr, lookupCvr } from "@/lib/sales/cvr";
 import { requirePageUser } from "@/lib/auth-page";
 import WorkspaceOverview from "../workspace-overview";
 
@@ -28,8 +29,11 @@ const labels: Record<LeadSignal["stage"], string> = {
   offered: "Tilbud", won: "Kunde", lost: "Afsluttet"
 };
 
-export default async function SalesWorkbenchPage() {
+export default async function SalesWorkbenchPage({searchParams}: {searchParams: Promise<{cvr?: string | string[]}>}) {
   const user = await requirePageUser();
+  const cvrAvailable=canLookupCvr(user);
+  const {cvr}=await searchParams;
+  const result=cvrAvailable && cvr!==undefined ? await lookupCvr(cvr,process.env.CVR_API_KEY!) : null;
   const metrics = summarizePipeline(demoLeads);
   const today = new Date().toISOString().slice(0, 10);
   const leads = demoLeads.map(lead => ({ lead, suggestion: prioritizeLead(lead, today) }))
@@ -37,9 +41,14 @@ export default async function SalesWorkbenchPage() {
   return <main className="page">
     <div className="eyebrow">Gainora · Sales Workspace</div>
     <h1>Mortens salgsarbejdsbord</h1>
-    <p className="lead">Et sikkert designudkast til leadprioritering, salgsopfølgning og pipeline. <strong>Alle virksomheder og tal på denne side er fiktive demonstrationsdata.</strong></p>
-    <div className="notice">Demo alene: CRM-adgang og sælgertilknytning er endnu ikke frigivet. Her er ingen rigtige kundeoplysninger, ingen udsendelse af beskeder og ingen ændringer til leads.</div>
+    <p className="lead">Et sikkert designudkast til leadprioritering, salgsopfølgning og pipeline. <strong>Pipeline og regnskabstal er fiktive demonstrationsdata.</strong></p>
+    <div className="notice">Demo alene: CRM-adgang og sælgertilknytning er endnu ikke frigivet. Offentlige CVR-opslag vises særskilt, uden lagring. Ingen udsendelse af beskeder eller ændringer til leads.</div>
     <WorkspaceOverview user={user} />
+    {cvrAvailable && <section className="card" style={{marginTop:18}}>
+      <h2>Live CVR-opslag · test</h2><p className="muted">Slå en offentlig virksomhed op via Datafordeleren. Ingen registrering i CRM, ingen ejerpersoner og ingen regnskabstal.</p>
+      <form method="get" action="/dashboard/sales"><label htmlFor="cvr">CVR-nummer (8 cifre)</label> <input id="cvr" name="cvr" inputMode="numeric" pattern="[1-9][0-9]{7}" maxLength={8} required defaultValue={typeof cvr==="string" ? cvr.slice(0,8) : ""}/> <button type="submit">Slå op</button></form>
+      {result && <div role="status" style={{marginTop:12}}>{result.kind==="found" ? <><strong>{result.name}</strong><p>CVR: {result.cvr} · Status: {result.status ?? "Ikke oplyst"}</p><p className="muted">Kilde: Datafordeleren · CVR, aktuelt opslag.</p></> : result.kind==="invalid" ? "Indtast et gyldigt CVR-nummer." : result.kind==="missing" ? "Ingen aktuel virksomhed fundet." : result.kind==="ambiguous" ? "Registerdata kunne ikke entydigt identificeres." : "CVR-opslaget kunne ikke gennemføres. Prøv igen senere."}</div>}
+    </section>}
     <div className="grid" style={{marginTop:18}}>
       <section className="card"><div className="muted">Aktive demo-leads</div><div className="metric">{metrics.active}</div></section>
       <section className="card"><div className="muted">Kvalificerede demo-leads</div><div className="metric">{metrics.qualified}</div></section>
@@ -64,7 +73,7 @@ export default async function SalesWorkbenchPage() {
       {analyzePublicProfile(demoProfile).map(insight => <div key={insight.title} style={{marginTop:12}}>
         <strong>{insight.title}</strong><p>{insight.description}</p><p className="muted">Kilde: {insight.evidence}</p>
       </div>)}
-      <p className="muted">Live CVR-opslag, regnskabsimport og CRM-registrering afventer godkendt datakilde og sikker serverintegration.</p>
+      <p className="muted">Regnskabsimport og CRM-registrering afventer særskilt sikkerhedsverifikation. CVR-opslag vises kun i den autoriserede testvisning.</p>
     </section>
     <section className="card" style={{marginTop:18}}>
       <h2>Før adgang til rigtige data</h2>
