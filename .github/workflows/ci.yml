@@ -49,6 +49,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audit_workflow_integrity.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/fixed_synthetic_demo.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/personal_planner.sql
+          # Staged CRM schema must never be applied to hosted databases via CI.
+          psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_capture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_capture.sql
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 20
