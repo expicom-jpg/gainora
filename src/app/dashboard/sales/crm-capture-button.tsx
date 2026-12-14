@@ -9,10 +9,10 @@ const texts:Record<string,string>={
   invalid:"CVR-opslaget kunne ikke valideres.",not_authorized:"Din sælgerkonto er ikke godkendt til CRM.",
   uncertain:"Resultatet kunne ikke bekræftes. Kontrollér CRM, før du prøver igen."
 };
-export default function CrmCaptureButton({cvr,enabled,sellers,salesperson}:{cvr:string;enabled:boolean;sellers:SellerOption[];salesperson:boolean}){
+export default function CrmCaptureButton({cvr,enabled,sellers}:{cvr:string;enabled:boolean;sellers:SellerOption[]}){
   const router=useRouter();
   const [pending,setPending]=useState(false),[message,setMessage]=useState(""),[sellerId,setSellerId]=useState("");
-  const options=enabled?sellers:salesperson?[{id:"demo-morten",name:"Morten (demo)"}]:[{id:"demo-shaddie",name:"Shaddie (demo)"},{id:"demo-morten",name:"Morten (demo)"}];
+  const options=enabled?sellers:[];
   const canSave=enabled&&sellers.some(s=>s.id===sellerId);
   async function capture(pilot:boolean){
     if(!canSave||pending)return;setPending(true);setMessage("");
@@ -28,7 +28,7 @@ export default function CrmCaptureButton({cvr,enabled,sellers,salesperson}:{cvr:
     </select>{" "}
     <button type="button" disabled={!canSave||pending} onClick={()=>void capture(false)}>{pending?"Kontrollerer og gemmer…":"Gem virksomhed i CRM"}</button>
     <button type="button" disabled={!canSave||pending} onClick={()=>void capture(true)}>Gem som pilotemne</button>
-    {!enabled&&<p className="muted">Demovalg – afventer godkendt separat CRM-testdatabase og verificerede sælgerkonti. Ingen data gemmes.</p>}
+    {!enabled&&<p className="muted">Afventer godkendt separat CRM-testdatabase og verificerede sælgerkonti. Ingen data gemmes.</p>}
     {message&&<p role="status">{message}</p>}
   </div>;
 }

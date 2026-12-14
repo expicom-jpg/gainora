@@ -7,7 +7,7 @@ import WorkspaceOverview from "../workspace-overview";
 export const dynamic = "force-dynamic";
 
 const areas = [
- {title:"Salg og partnernetværk",desc:"Se salgspipeline, prioritering og partnerprocesser med fiktive data.",href:"/dashboard/sales",label:"Åbn salgsdemo"},
+ {title:"Salg og partnernetværk",desc:"Se salgsarbejdsbord og status for CRM-frigivelse.",href:"/dashboard/sales",label:"Åbn salgsarbejdsbord"},
  {title:"Personligt arbejdsbord",desc:"Ugeoverblik, opgaver og aftaler. Kræver verificeret databaseopsætning til brug.",href:"/dashboard/planner",label:"Åbn arbejdsbord"},
  {title:"Google Workspace",desc:"Kalender- og Gmail-kladdemoduler, særskilt samtykke og kontoafgrænsning.",href:"/dashboard/integrations/workspace",label:"Åbn Workspace"},
  {title:"Profit Audit",desc:"Testflow med syntetiske regnskabsdata. Ingen rigtige kundeoplysninger.",href:"/dashboard/imports/new",label:"Åbn Profit Audit"}
