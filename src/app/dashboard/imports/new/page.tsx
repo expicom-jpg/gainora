@@ -70,8 +70,8 @@ export default function NewImportPage() {
     <div className="eyebrow">Profit Audit · demo</div>
     <h1>Prøv Gainora med demodata</h1>
     <p className="lead">Se økonomisk overblik og konkrete undersøgelsespunkter for en fiktiv virksomhed.</p>
-    <SupplierAuditDemo/><InvoiceCsvPreview/><div className="notice">Filupload er lukket. Demoen bruger kun faste, syntetiske tal. Indtast ikke rigtige kundeoplysninger i demoens øvrige felter.</div>
-    <section className="card" style={{ marginTop: 18 }}>
+    <SupplierAuditDemo/><div id="invoice-csv"><InvoiceCsvPreview/></div><div className="notice">Filupload er lukket. Demoen bruger kun faste, syntetiske tal. Indtast ikke rigtige kundeoplysninger i demoens øvrige felter.</div>
+    <section id="profit-audit-demo" className="card" style={{ marginTop: 18 }}>
       <h2>En måned i en fiktiv virksomhed</h2>
       <p className="muted">September 2026 · 8 posteringer · salg, vareindkøb, løn, husleje, software, forsikring, energi og markedsføring.</p>
       <label className="field">Virksomhed
@@ -94,7 +94,7 @@ export default function NewImportPage() {
       {findings.map((finding, index) => <article className="finding" key={`${finding.findingType}-${index}`}>
         <h3 className="finding-title">{finding.title}</h3><p className="muted">{finding.description}</p>
       </article>)}
-      <Link href="/dashboard/opportunities">Gå til fund og godkendelser</Link>
+      <Link className="btn secondary" href="/dashboard/opportunities">Se muligheder og godkendelser</Link>
     </section> : null}
   </main>;
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { analyzePublicProfile, type PublicCompanyProfile } from "@/lib/sales/public-company-profile";
 import { prioritizeLead, summarizePipeline, type LeadSignal } from "@/lib/sales/workbench";
 
@@ -50,6 +51,11 @@ export default async function SalesWorkbenchPage({searchParams}: {searchParams: 
     <p className="lead">Et sikkert designudkast til leadprioritering, salgsopfølgning og pipeline. <strong>Pipeline og regnskabstal er fiktive demonstrationsdata.</strong></p>
     <div className="notice">Demo alene: CRM-adgang og sælgertilknytning er endnu ikke frigivet. Offentlige CVR-opslag vises særskilt, uden lagring. Ingen udsendelse af beskeder eller ændringer til leads.</div>
     <WorkspaceOverview user={user} />
+    <section className="card" style={{marginTop:18}}>
+      <h2>Økonomisk rådgivning og Profit Audit</h2>
+      <p className="muted">Gennemfør hele salgsdialogens testflow: økonomiske data, Profit Audit og fund. Brug kun syntetiske eller anonymiserede testdata. CVR-opslag er ikke i sig selv økonomisk dokumentation.</p>
+      <div className="actions"><Link className="btn secondary" href="/dashboard/imports/new#invoice-csv">Økonomisk import</Link><Link className="btn" href="/dashboard/imports/new#profit-audit-demo">Kør Profit Audit (demo)</Link><Link className="btn secondary" href="/dashboard/opportunities">Se muligheder</Link></div>
+    </section>
     {cvrAvailable && <section className="card" style={{marginTop:18}}>
       <h2>Live CVR-opslag · test</h2><p className="muted">Slå en offentlig virksomhed op via Datafordeleren. Ingen registrering i CRM, ingen ejerpersoner og ingen regnskabstal.</p>
       <form method="get" action="/dashboard/sales"><label htmlFor="cvr">CVR-nummer (8 cifre)</label> <input id="cvr" name="cvr" inputMode="numeric" pattern="[1-9][0-9]{7}" maxLength={8} required defaultValue={typeof cvr==="string" ? cvr.slice(0,8) : ""}/> <button type="submit">Slå op</button></form>
