@@ -53,7 +53,7 @@ begin
  if result.outcome<>'pilot_saved' then raise exception 'Manager could not assign pilot'; end if;
  if (select count(*) from public.crm_list_pilot_candidates(a))<>1 or (select count(*) from public.crm_list_pilot_candidates(b))<>1 or (select count(*) from public.crm_list_pilot_candidates(manager))<>2 then raise exception 'Pilot scope failure'; end if;
  if exists(select 1 from public.crm_list_pilot_candidates(a) where cvr_number<>'99000001') then raise exception 'Seller saw another pilot'; end if;
-end $;
+end $$;
 reset role;
 do $$
 begin
@@ -64,7 +64,7 @@ begin
  if exists(select 1 from public.leads where cvr_number is not null and (partner_id is null or partner_agent_id is null or cvr_source<>'Datafordeleren CVR')) then raise exception 'Attribution or provenance missing'; end if;
 end $$;
 set local role authenticated;
-do $
+do $$
 begin
  if has_function_privilege('public.crm_register_pilot_candidate(uuid,text,text,jsonb,timestamptz,uuid)','EXECUTE') or has_function_privilege('public.crm_list_pilot_candidates(uuid)','EXECUTE') then raise exception 'Authenticated pilot grant'; end if;
   begin
