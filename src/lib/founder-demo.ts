@@ -1,6 +1,5 @@
-// Demo visibility only. This does not grant any platform administration privilege.
-export function canViewFounderDemo(user: {email?: string | null; email_confirmed_at?: string | null}, allowed = process.env.GAINORA_FOUNDER_DEMO_EMAIL): boolean {
-  const email = user.email?.trim().toLowerCase();
-  const expected = allowed?.trim().toLowerCase();
-  return Boolean(user.email_confirmed_at && email && expected && email === expected && expected.endsWith("@gainora.dk"));
+// Preview-only demonstration visibility. Does not grant platform admin privilege.
+export function canViewFounderDemo(user: {id?: string | null; email_confirmed_at?: string | null}, allowed = process.env.GAINORA_FOUNDER_DEMO_USER_ID): boolean {
+  const expected = allowed?.trim();
+  return Boolean(user.email_confirmed_at && user.id && expected && user.id === expected);
 }
