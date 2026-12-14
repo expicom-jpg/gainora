@@ -77,8 +77,9 @@ export function parseCompany(payload: unknown, cvr: string, retrievedAt = new Da
 }
 // Only called in the authenticated server-rendered sales page. Never expose or log the API key.
 export async function lookupCvr(value: unknown, key: string, fetcher: typeof fetch = fetch): Promise<CvrLookupResult> {
-  const cvr = normalizeCvr(value);
-  if (!cvr) return { kind: "invalid" };
+  const validated = normalizeCvr(value);
+  if (!validated) return { kind: "invalid" };
+  const cvr: string = validated;
   if (!key.trim()) return { kind: "unavailable",code:"CONFIG" };
   const url = new URL("https://graphql.datafordeler.dk/flexibleCurrent/v2");
   url.searchParams.set("apiKey", key.trim());
