@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { canLookupCvr, lookupCvr, normalizeCvr, parseCompany } from "./cvr";
 const viewer = {id:"founder", email_confirmed_at:"2026-01-01"};
 const env = { VERCEL_ENV:"preview",NEXT_PUBLIC_APP_ENV:"staging",REAL_CUSTOMER_DATA_READY:"false",CVR_LOOKUP_ENABLED:"true",CVR_API_KEY:"mock-only",GAINORA_FOUNDER_DEMO_USER_ID:"founder" };
-const current = {navn:"Synthetic company",status:"Aktiv",registreringFra:"2020-01-01T00:00:00Z",registreringTil:null,virkningFra:"2020-01-01T00:00:00Z",virkningTil:null};
+const current = {CVRNummer:12345678,status:"gældende",id_CVR_CVREnhed_id_ref:{pageInfo:{hasNextPage:false},nodes:[{id_CVR_Navn_CVREnhedsId_ref:{vaerdi:"Synthetic company"}}]}};
 const payload = (nodes: unknown[], hasNextPage=false) => ({data:{CVR_Virksomhed:{nodes,pageInfo:{hasNextPage}}}});
 describe("CVR read-only preview",()=>{
   it("restricts access to confirmed founder in staging preview",()=>{
@@ -18,25 +18,25 @@ describe("CVR read-only preview",()=>{
     expect(await lookupCvr("12345678} query", "mock-only", f)).toEqual({kind:"invalid"});
     expect(f).not.toHaveBeenCalled();
   });
-  it("selects current record, not historical or future records",()=>{
-    const now=Date.parse("2026-12-14T00:00:00Z");
-    expect(parseCompany(payload([{...current,virkningTil:"2024-01-01"},current]),"12345678",now)).toEqual({kind:"found",cvr:"12345678",name:"Synthetic company",status:"Aktiv"});
-    expect(parseCompany(payload([{...current,virkningFra:"2030-01-01"}]),"12345678",now)).toEqual({kind:"missing"});
-    expect(parseCompany(payload([current,current]),"12345678",now)).toEqual({kind:"ambiguous"});
-    expect(parseCompany(payload([current],true),"12345678",now)).toEqual({kind:"ambiguous"});
+  it("requires a unique matching company and a unique name",()=>{
+    expect(parseCompany(payload([current]),"12345678")).toEqual({kind:"found",cvr:"12345678",name:"Synthetic company",status:"gældende"});
+    expect(parseCompany(payload([]),"12345678")).toEqual({kind:"missing"});
+    expect(parseCompany(payload([current,current]),"12345678")).toEqual({kind:"ambiguous"});
+    expect(parseCompany(payload([current],true),"12345678")).toEqual({kind:"ambiguous"});
+    expect(parseCompany(payload([{...current,CVRNummer:87654321}]),"12345678")).toEqual({kind:"unavailable",code:"SCHEMA"});
   });
   it("does not expose upstream errors or secrets", async()=>{
     const f=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({errors:[{message:"mock-only"}]})));
-    expect(await lookupCvr("12345678","mock-only",f)).toEqual({kind:"unavailable"});
+    expect(await lookupCvr("12345678","mock-only",f)).toEqual({kind:"unavailable",code:"GRAPHQL"});
     const bad=vi.fn<typeof fetch>().mockRejectedValue(new Error("mock-only"));
-    expect(await lookupCvr("12345678","mock-only",bad)).toEqual({kind:"unavailable"});
+    expect(await lookupCvr("12345678","mock-only",bad)).toEqual({kind:"unavailable",code:"NETWORK"});
   });
   it("uses fixed HTTPS endpoint and a bounded read-only query", async()=>{
     const f=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(payload([current]))));
     expect((await lookupCvr("12345678","mock-only",f)).kind).toBe("found");
     const [url,opts]=f.mock.calls[0];
     expect(new URL(String(url)).origin).toBe("https://graphql.datafordeler.dk");
-    expect(new URL(String(url)).pathname).toBe("/CVR/v1");
+    expect(new URL(String(url)).pathname).toBe("/flexibleCurrent/v2");
     expect(opts?.redirect).toBe("error");
     expect(opts?.cache).toBe("no-store");
     expect(opts?.body).toContain("CVRNummer: { eq: 12345678 }");
