@@ -2,11 +2,12 @@
 import {useState} from "react";
 import {readFinancialCsv,detectFinancialCsv,prepareFinancialCsv,mapFinancialCsv,type FinancialCsvTable,type FinancialCsvMapping} from "@/lib/profit-audit/financial-csv-local";
 import {analyzeFinancialRows} from "@/lib/profit-audit/analysis";
-import {runProfitAudit} from "@/lib/profit-audit/engine";
+import {buildValueReview,valueScenario} from "@/lib/profit-audit/value-review";
 import{accountNets,classifyFinancialRows,suggestAccountClasses,type AccountClass}from "@/lib/profit-audit/financial-account-classification";
 export default function FinancialCsvLocal(){
  const [table,setTable]=useState<FinancialCsvTable|null>(null),[mapping,setMapping]=useState<FinancialCsvMapping|null>(null),[dataAllowed,setDataAllowed]=useState(false),[formatConfirmed,setFormatConfirmed]=useState(false),[requiresReview,setRequiresReview]=useState(false),[error,setError]=useState(""),[reading,setReading]=useState(false);
  const [classification,setClassification]=useState<Map<string,AccountClass>>(new Map());
+ const [scenarioGroup,setScenarioGroup]=useState(""),[scenarioPct,setScenarioPct]=useState(5);
  const format=table?detectFinancialCsv(table):null;
  const mapped=table&&mapping&&format!=="invoice"?mapFinancialCsv(table,mapping):null;
  let accounts:ReturnType<typeof accountNets>=[],classified:ReturnType<typeof classifyFinancialRows>|null=null,classificationError="";
@@ -15,14 +16,16 @@ export default function FinancialCsvLocal(){
  const unresolved=accounts.filter(a=>!classification.has(a.account));
  const ready=dataAllowed&&!reading&&!!mapped&&!mapped.errors.length&&!classificationError&&!!classified&&!classified.errors.length&&classified.rows.length>0&&(!requiresReview||formatConfirmed);
  const detail=ready&&classified?analyzeFinancialRows(classified.rows):null;
- const findings=ready&&classified?runProfitAudit(classified.rows):[];
- function reset(){setTable(null);setMapping(null);setClassification(new Map());setFormatConfirmed(false);setRequiresReview(false);setError("");}
+ const review=ready&&mapped?buildValueReview(mapped.rows,classification):null;
+ const scenarioBase=review?.opportunities.find(o=>o.id===scenarioGroup);
+ const scenario=review&&scenarioBase?valueScenario(scenarioBase.cost,scenarioPct,review.profit):null;
+ function reset(){setScenarioGroup("");setScenarioPct(5);setTable(null);setMapping(null);setClassification(new Map());setFormatConfirmed(false);setRequiresReview(false);setError("");}
  async function read(file?:File){
   reset();if(!file||!dataAllowed)return;
   if(file.size>3_000_000){setError("Filen er for stor (maks. 3 MB).");return;}
   setReading(true);try{const t=readFinancialCsv(await file.text());const {mapping:m,requiresReview:review}=prepareFinancialCsv(t);setTable(t);setMapping(m);setRequiresReview(review);if(detectFinancialCsv(t)!=="invoice"){const preview=mapFinancialCsv(t,m);if(!preview.errors.length)setClassification(suggestAccountClasses(preview.rows));}}catch(e){setError(e instanceof Error?e.message:"CSV-filen kunne ikke læses.");}finally{setReading(false);}
  }
- function update<K extends keyof FinancialCsvMapping>(key:K,value:FinancialCsvMapping[K]){if(mapping){const next={...mapping,[key]:value};setMapping(next);if(table){const p=mapFinancialCsv(table,next);setClassification(p.errors.length?new Map():suggestAccountClasses(p.rows));}}setRequiresReview(true);setFormatConfirmed(false);}
+ function update<K extends keyof FinancialCsvMapping>(key:K,value:FinancialCsvMapping[K]){setScenarioGroup("");if(mapping){const next={...mapping,[key]:value};setMapping(next);if(table){const p=mapFinancialCsv(table,next);setClassification(p.errors.length?new Map():suggestAccountClasses(p.rows));}}setRequiresReview(true);setFormatConfirmed(false);}
  const column=(key:"account"|"accountCode"|"amount"|"debit"|"credit"|"description"|"date",title:string)=><label className="field">{title}<select value={mapping?.[key]??-1} onChange={e=>update(key,Number(e.target.value))}><option value={-1}>{key==="account"||key==="amount"?"Vælg kolonne":"Ingen"}</option>{table?.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>;
  const accountChoice=(account:string)=><select aria-label={"Klassificér "+account} value={classification.get(account)??""} onChange={e=>{const v=e.target.value;setClassification(prev=>{const n=new Map(prev);if(v==="revenue"||v==="expense"||v==="ignore")n.set(account,v);else n.delete(account);return n;});}}><option value="">Vælg</option><option value="revenue">Indtægt</option><option value="expense">Omkostning</option><option value="ignore">Ignorer</option></select>;
  return <section className="card" style={{marginTop:18}} id="financial-csv">
@@ -50,6 +53,25 @@ export default function FinancialCsvLocal(){
    </>}
    {ready&&<p className="notice" role="status">Automatisk analyse færdig. Ingen manuel gennemgang af posteringer nødvendig.</p>}
    </>}
-   {detail&&<section style={{marginTop:18}}><h3>Økonomisk baseline · automatisk lokal analyse</h3><div className="grid"><div>Omsætning <strong>{money(detail.revenue)}</strong></div><div>Omkostninger <strong>{money(detail.costs)}</strong></div><div>Resultat <strong>{money(detail.profit)}</strong></div></div><h3>Muligheder og undersøgelsespunkter</h3>{findings.map((f,i)=><article className="finding" key={i}><strong>{f.title}</strong><p>{f.description}</p></article>)}<p className="muted">Periodens nettobeløb er beregnet på klassificerede driftskonti. Lokale fund gemmes ikke i CRM. Ingen besparelse er verificeret.</p></section>}
+   {detail&&review&&<section style={{marginTop:18}}>
+    <h2>Gainora Profit Audit · fra tal til handling</h2>
+    <p className="muted">{review.period?"Datoer for resultatposteringer: "+review.period.start+" – "+review.period.end+". ":"Dateringen er ikke fuldstændig. "}{review.includedCount} resultatposteringer og {review.ignoredCount} udeladte balance-/andre posteringer. Filens fuldstændighed er ikke verificeret.</p>
+    <div className="grid"><div>Omsætning <strong>{money(detail.revenue)}</strong></div><div>Omkostninger <strong>{money(detail.costs)}</strong></div><div>Resultat <strong>{money(detail.profit)}</strong></div><div>Resultatmargin <strong>{review.margin===null?"Ikke beregnelig":review.margin.toLocaleString("da-DK")+" %"}</strong></div></div>
+    {review.breakEvenGap>0&&<p className="notice"><strong>Afstand til nulresultat: {money(review.breakEvenGap)}</strong>. Ved uændret omsætning og øvrige forhold kræver nulresultat en tilsvarende nettoforbedring. Dette er ikke en verificeret besparelse.</p>}
+    <h3>Prioriteret handlingsplan</h3><p className="muted">Rækkefølgen er baseret på registreret nettoudgift, ikke forventet besparelse. Hvert beløb indgår kun i én kategori.</p>
+    {review.opportunities.map((o,i)=><article className="finding" key={o.id}>
+     <h4>{i+1}. {o.title}</h4><div className="grid"><div>Registreret nettoudgift <strong>{money(o.cost)}</strong></div><div>Andel af omkostninger <strong>{o.share===null?"—":o.share.toLocaleString("da-DK")+" %"}</strong></div><div>Datagrundlag <strong>{o.postingCount} posteringer</strong></div></div>
+     <p><strong>Handling:</strong> {o.action}</p><p><strong>For at dokumentere potentialet:</strong> {o.evidence}</p>
+     <details><summary>Se konti bag fundet</summary><div className="table-wrap"><table className="table"><thead><tr><th>Konto</th><th>Nettoudgift</th><th>Posteringer</th></tr></thead><tbody>{o.accounts.map(a=><tr key={a.account}><td>{a.account}</td><td>{money(a.cost)}</td><td>{a.count}</td></tr>)}</tbody></table></div></details>
+     <p className="muted">Status: undersøgelsespunkt · besparelse ikke dokumenteret.</p>
+    </article>)}
+    <h3>Økonomisk udvikling pr. måned</h3>{review.months.length?<div className="table-wrap"><table className="table"><thead><tr><th>Måned</th><th>Omsætning</th><th>Omkostninger</th><th>Resultat</th></tr></thead><tbody>{review.months.map(m=><tr key={m.month}><td>{m.month}</td><td>{money(m.revenue)}</td><td>{money(m.costs)}</td><td>{money(m.profit)}</td></tr>)}</tbody></table></div>:<p className="muted">Ingen sikker månedsopdeling: transaktionsdatoer mangler eller er ufuldstændige.</p>}
+    <p className="muted">Viser kun måneder med resultatposteringer. Kreditnotaer og tilbageførsler modregnes i den oprindelige kontotype; negative nettoomkostninger i en måned kan derfor forekomme. Ingen antagelse om fulde måneder.</p>
+    <h3>Hvad nu hvis? · scenarie for perioden</h3><p>Vælg ét undersøgelsesområde og afprøv en hypotetisk nettoreduktion, hvis øvrige forhold er uændrede. Ingen årlig fremskrivning eller løfte om besparelse.</p>
+    <label className="field">Område<select value={scenarioGroup} onChange={e=>setScenarioGroup(e.target.value)}><option value="">Vælg et område</option>{review.opportunities.map(o=><option key={o.id} value={o.id}>{o.title} · {money(o.cost)}</option>)}</select></label>
+    <label className="field">Antaget reduktion<select value={scenarioPct} onChange={e=>setScenarioPct(Number(e.target.value))}>{[1,3,5,10,15].map(p=><option key={p} value={p}>{p} %</option>)}</select></label>
+    {scenario&&<div className="grid"><div>Illustrativ resultatforbedring <strong>{money(scenario.improvement)}</strong></div><div>Resultat i samme periode <strong>{money(scenario.result)}</strong></div></div>}
+    <p className="muted">Gainora viser sporbare observationer og næste handling. Ingen besparelse er verificeret. Analysen foregår lokalt, og fund gemmes ikke i CRM.</p>
+   </section>}
  </section>;
 }
