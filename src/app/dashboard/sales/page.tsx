@@ -20,7 +20,8 @@ export default async function SalesWorkbenchPage({searchParams}: {searchParams: 
   const cvrAvailable=canLookupCvr(user);
   const captureAllowed=canCaptureCrm(user,crmCaptureConfig());
   const crmSellers=captureAllowed?await getCrmSellerOptions(user):[];
-  const pilots=captureAllowed?await getPilotCandidates(user):null;
+  const leads=captureAllowed?await getCrmLeads(user):null;
+  const pilots=leads?.filter(p=>p.pilot)??null;
   const {cvr}=await searchParams;
   const result=cvrAvailable && cvr!==undefined ? await lookupCvr(cvr,process.env.CVR_API_KEY!) : null;
   return <main className="page">

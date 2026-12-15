@@ -14,14 +14,14 @@ export function crmCaptureConfig(env:Env=process.env):Config|null {
      env.CRM_LIVE_ENABLED!=="true" || !env.CVR_API_KEY?.trim())return null;
   const liveDb=hostedProject(env.CRM_LIVE_DB_URL), authDb=hostedProject(env.NEXT_PUBLIC_SUPABASE_URL);
   const key=env.CRM_LIVE_DB_SERVICE_KEY?.trim();
-  if(!testDb || !authDb || testDb.origin===authDb.origin || !key ||
+  if(!liveDb || !authDb || liveDb.origin===authDb.origin || !key ||
       !(key.startsWith("sb_secret_")||key.startsWith("eyJ"))) return null;
   const allowed=new Set((env.CRM_CAPTURE_ALLOWED_USER_IDS??"").split(",").map(x=>x.trim()).filter(Boolean));
   if(!allowed.size || allowed.size>2 || [...allowed].some(x=>!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x))))return null;
   try {
     const origin=new URL(env.CRM_CAPTURE_ORIGIN??"");
     if(origin.protocol!=="https:" || !origin.hostname.endsWith(".vercel.app") || origin.pathname!=="/" || origin.search||origin.hash||origin.username||origin.password||origin.port)return null;
-    return {origin:origin.origin,url:testDb.origin,key,allowed};
+    return {origin:origin.origin,url:liveDb.origin,key,allowed};
   } catch{return null;}
 }
 export function canCaptureCrm(user:Viewer,config:Config|null):boolean {
