@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 const schema = z.object({ organizationId: z.string().uuid() }).strict();
 
 export async function POST(request: NextRequest) {
+  if(process.env.GAINORA_SYNTHETIC_DEMO_ENABLED!=="true")return NextResponse.json({error:"demo_disabled"},{status:403});
   try {
     await requireUser();
     const body = schema.safeParse(await request.json());

@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), client: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireUser: mocks.user }));
@@ -8,7 +8,9 @@ const organizationId = "00000000-0000-4000-8000-000000000001";
 const request = (body: unknown) => new NextRequest("http://localhost/api/imports/demo", {
   method: "POST", body: JSON.stringify(body)
 });
+afterEach(()=>vi.unstubAllEnvs());
 beforeEach(() => {
+  vi.stubEnv("GAINORA_SYNTHETIC_DEMO_ENABLED","true");
   vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "user" });
   mocks.client.mockResolvedValue({ rpc: mocks.rpc });
   mocks.rpc.mockResolvedValue({ data: "demo-import", error: null });
@@ -36,3 +38,5 @@ it("requires login before reading a payload", async () => {
   expect((await POST(request({ organizationId }))).status).toBe(401);
   expect(mocks.client).not.toHaveBeenCalled();
 });
+
+it("blocks synthetic imports by default",async()=>{vi.stubEnv("GAINORA_SYNTHETIC_DEMO_ENABLED","false");expect((await POST(request({organizationId}))).status).toBe(403);expect(mocks.rpc).not.toHaveBeenCalled();});

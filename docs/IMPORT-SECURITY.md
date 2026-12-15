@@ -1,14 +1,15 @@
 # Import Security
 
-## Accepted formats
-- CSV
-- XLSX
+## Pilot formats and release gate
+- CSV for local synthetic preview.
+- XLSX is explicitly disabled until a safe audited parser with bounded archive expansion and cell validation is approved.
+- Raw upload routes remain blocked. Removing the dormant ExcelJS parser removes its vulnerable unzipper dependency; it does not authorize raw upload or live customer data.
 
 ## Initial limits
 - Maximum upload size: 5 MB
 - Authenticated users only
 - User must belong to the selected organization
-- Parsing occurs server-side
+- Local synthetic preview only; raw server uploads remain blocked
 - Preview does not persist financial rows
 - Unsupported file types are rejected
 

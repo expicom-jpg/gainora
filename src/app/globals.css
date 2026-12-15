@@ -96,3 +96,12 @@
 @media(max-width:1100px){.gainora-new .hero{gap:30px}.gainora-new .hero h1{font-size:53px}.gainora-new .contact-section,.gainora-new .value-band{margin-left:25px;margin-right:25px;padding:42px}}
 @media(max-width:850px){.gainora-new .landing-nav{padding:18px 22px}.gainora-new .landing-nav nav{gap:12px}.gainora-new .landing-nav nav>a:not(.nav-login){display:none}.gainora-new .hero{grid-template-columns:1fr;padding:65px 22px;gap:36px}.gainora-new .hero h1{font-size:clamp(41px,7.5vw,58px)}.gainora-new .landing-section{padding:60px 22px}.gainora-new .section-top{display:block}.gainora-new .section-top>p{max-width:600px}.gainora-new .value-band,.gainora-new .pilot-section,.gainora-new .contact-section{grid-template-columns:1fr;gap:25px}.gainora-new .contact-section{padding:32px 22px}.gainora-new .landing-footer{padding:30px 22px}}
 @media(max-width:520px){.gainora-new .announcement{font-size:10px;gap:8px;flex-wrap:wrap}.gainora-new .hero h1{font-size:41px;letter-spacing:-2px}.gainora-new .hero>div>p{font-size:16px}.gainora-new .actions .btn{width:100%;text-align:center}.gainora-new .insight-card{padding:21px}.gainora-new .trustline{display:grid}.gainora-new .statement-strip{display:grid;gap:12px;text-align:center}.gainora-new .value-band{padding:31px 24px}.gainora-new .lead-fields{grid-template-columns:1fr}.gainora-new .pilot-quote{padding:25px}.gainora-new .landing-footer{align-items:flex-start}.gainora-new .footer-links{margin-left:0}}
+
+.planner-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start;gap:18px}
+.planner-days,.planner-items{display:grid;gap:12px}
+.planner-items{list-style:none;padding:0;margin:12px 0 0}
+.planner-item{display:grid;gap:5px;border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere}
+.planner-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:3px}
+.planner-checkbox{display:flex;align-items:center;gap:8px}
+.planner-checkbox input{width:auto}
+@media(max-width:850px){.planner-grid{grid-template-columns:minmax(0,1fr)}.planner-grid>.card{grid-row:1}}

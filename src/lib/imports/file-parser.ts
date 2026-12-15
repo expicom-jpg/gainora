@@ -1,5 +1,3 @@
-import ExcelJS from "exceljs";
-
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
 export type ParsedTabularRow = Record<string, string | number | null>;
@@ -60,44 +58,6 @@ export function parseCsv(text: string): ParsedTabularRow[] {
   });
 }
 
-export async function parseXlsx(buffer: Buffer): Promise<ParsedTabularRow[]> {
-  const workbook = new ExcelJS.Workbook();
-  const payload = buffer as unknown as Parameters<typeof workbook.xlsx.load>[0];
-  await workbook.xlsx.load(payload);
-
-  const sheet = workbook.worksheets[0];
-  if (!sheet || sheet.rowCount < 2) return [];
-
-  const headerRow = sheet.getRow(1);
-  const headers: string[] = [];
-  headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-    headers[colNumber - 1] = normalizeHeader(cell.value, colNumber - 1);
-  });
-
-  const rows: ParsedTabularRow[] = [];
-
-  for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber += 1) {
-    const row = sheet.getRow(rowNumber);
-    const object: ParsedTabularRow = {};
-
-    headers.forEach((header, index) => {
-      const value = row.getCell(index + 1).value;
-      object[header] =
-        typeof value === "number" || typeof value === "string"
-          ? value
-          : value == null
-            ? null
-            : String(value);
-    });
-
-    if (Object.values(object).some((value) => value !== null && value !== "")) {
-      rows.push(object);
-    }
-  }
-
-  return rows;
-}
-
 export async function parseImportFile(file: File) {
   if (file.size > MAX_IMPORT_BYTES) {
     throw new Error("FILE_TOO_LARGE");
@@ -110,7 +70,9 @@ export async function parseImportFile(file: File) {
   }
 
   if (filename.endsWith(".xlsx")) {
-    return parseXlsx(Buffer.from(await file.arrayBuffer()));
+    // Raw spreadsheet parsing is not part of the approved CSV-first pilot.
+    // Fail closed until a bounded, audited XLSX implementation is approved.
+    throw new Error("XLSX_IMPORT_DISABLED");
   }
 
   throw new Error("UNSUPPORTED_FILE_TYPE");
