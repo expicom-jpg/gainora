@@ -52,6 +52,8 @@ begin
  select * into result from public.crm_register_pilot_candidate(manager,'99000022','Synthetic test','{}',now(),b);
  if result.outcome<>'pilot_saved' then raise exception 'Manager could not assign pilot'; end if;
  if (select count(*) from public.crm_list_pilot_candidates(a))<>1 or (select count(*) from public.crm_list_pilot_candidates(b))<>1 or (select count(*) from public.crm_list_pilot_candidates(manager))<>2 then raise exception 'Pilot scope failure'; end if;
+ if (select count(*) from public.crm_list_leads(a))<>20 or (select count(*) from public.crm_list_leads(b))<>2 or (select count(*) from public.crm_list_leads(manager))<>22 then raise exception 'Lead list scope failed'; end if;
+ if exists(select 1 from public.crm_list_leads(a) where cvr_number in ('99000021','99000022')) then raise exception 'Cross-seller lead read'; end if;
  if exists(select 1 from public.crm_list_pilot_candidates(a) where cvr_number<>'99000001') then raise exception 'Seller saw another pilot'; end if;
 end $$;
 reset role;

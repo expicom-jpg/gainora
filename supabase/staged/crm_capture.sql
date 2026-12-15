@@ -169,3 +169,20 @@ as $$
 $$;
 revoke all on function public.crm_list_pilot_candidates(uuid) from public,anon,authenticated;
 grant execute on function public.crm_list_pilot_candidates(uuid) to service_role;
+
+create function public.crm_list_leads(p_actor uuid)
+returns table(lead_id uuid,company_name text,cvr_number text,seller_name text,lead_status text,registered_at timestamptz,pilot boolean)
+language sql stable security invoker set search_path=''
+as $$
+ select l.id,l.company_name,l.cvr_number,a.name,l.status::text,l.created_at,(c.lead_id is not null)
+ from public.leads l
+ join private.crm_sellers s on s.user_id=l.crm_seller_user_id
+ join public.partner_agents a on a.id=s.partner_agent_id and l.partner_agent_id=a.id and l.partner_id=a.partner_id
+ join public.partners p on p.id=a.partner_id
+ left join private.crm_pilot_candidates c on c.lead_id=l.id and c.seller_user_id=s.user_id
+ where s.enabled and a.active and p.status='active'
+ and (s.user_id=p_actor or exists(select 1 from private.crm_assignment_managers m where m.user_id=p_actor and m.enabled))
+ order by l.created_at desc,l.id limit 100;
+$$;
+revoke all on function public.crm_list_leads(uuid) from public,anon,authenticated;
+grant execute on function public.crm_list_leads(uuid) to service_role;

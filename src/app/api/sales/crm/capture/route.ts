@@ -31,7 +31,7 @@ export async function POST(request:NextRequest){
     const verified=prepareCapture(await lookupCvr(input.cvr,process.env.CVR_API_KEY!));
     if(!verified)return response("unavailable",422);
     // Only the requested assignee is user-selected; the RPC checks assignment authorization. Actor and profile are server verified.
-    // Use the separately configured isolated test database, never the shared Auth database.
+    // Use the separately configured isolated sales CRM database, never the shared Auth database.
     const db=createClient(config.url,config.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     const result=await db.rpc(input.pilot?"crm_register_pilot_candidate":"crm_capture_verified_cvr",{p_actor:user.id,p_assignee:input.sellerId,...verified});
     if(result.error)return response("uncertain",503);

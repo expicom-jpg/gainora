@@ -12,14 +12,14 @@ export async function getCrmSellerOptions(user:{id:string;email_confirmed_at?:st
   }catch{return [];}
 }
 
-export type PilotCandidate={lead_id:string;company_name:string;cvr_number:string;seller_name:string;lead_status:string;registered_at:string};
-export async function getPilotCandidates(user:{id:string;email_confirmed_at?:string|null}):Promise<PilotCandidate[]|null>{
+export type CrmLead={lead_id:string;company_name:string;cvr_number:string;seller_name:string;lead_status:string;registered_at:string;pilot:boolean};
+export async function getCrmLeads(user:{id:string;email_confirmed_at?:string|null}):Promise<CrmLead[]|null>{
  const cfg=crmCaptureConfig();if(!cfg||!canCaptureCrm(user,cfg))return null;
  try{
   const db=createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-  const r=await db.rpc("crm_list_pilot_candidates",{p_actor:user.id});
+  const r=await db.rpc("crm_list_leads",{p_actor:user.id});
   if(r.error||!Array.isArray(r.data))return null;
-  const valid=(v:unknown):v is PilotCandidate=>!!v&&typeof v==="object"&&["lead_id","company_name","cvr_number","seller_name","lead_status","registered_at"].every(k=>typeof (v as Record<string,unknown>)[k]==="string");
+  const valid=(v:unknown):v is CrmLead=>!!v&&typeof v==="object"&&["lead_id","company_name","cvr_number","seller_name","lead_status","registered_at"].every(k=>typeof (v as Record<string,unknown>)[k]==="string")&&"pilot" in v&&typeof v.pilot==="boolean";
   if(!r.data.every(valid))return null;
   return r.data.slice(0,100);
  }catch{return null;}

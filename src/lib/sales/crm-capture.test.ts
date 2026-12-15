@@ -1,15 +1,15 @@
 import {describe,it,expect} from "vitest";
 import {crmCaptureConfig,canCaptureCrm,prepareCapture,readCaptureOutcome} from "./crm-capture";
 const id="00000000-0000-4000-8000-000000000301";
-const env={VERCEL_ENV:"preview",NEXT_PUBLIC_APP_ENV:"staging",REAL_CUSTOMER_DATA_READY:"false",CRM_CAPTURE_ENABLED:"true",CVR_API_KEY:"synthetic",NEXT_PUBLIC_SUPABASE_URL:"https://authdb.supabase.co",CRM_CAPTURE_TEST_DB_URL:"https://isolateddb.supabase.co",CRM_CAPTURE_TEST_DB_SERVICE_KEY:"sb_secret_synthetic",CRM_CAPTURE_ORIGIN:"https://gainora-preview.vercel.app",CRM_CAPTURE_ALLOWED_USER_IDS:id};
+const env={VERCEL_ENV:"preview",NEXT_PUBLIC_APP_ENV:"staging",REAL_CUSTOMER_DATA_READY:"false",CRM_LIVE_ENABLED:"true",CVR_API_KEY:"synthetic",NEXT_PUBLIC_SUPABASE_URL:"https://authdb.supabase.co",CRM_LIVE_DB_URL:"https://isolateddb.supabase.co",CRM_LIVE_DB_SERVICE_KEY:"sb_secret_synthetic",CRM_CAPTURE_ORIGIN:"https://gainora-preview.vercel.app",CRM_CAPTURE_ALLOWED_USER_IDS:id};
 describe("gated CVR CRM capture",()=>{
  it("requires separate database and explicit preview configuration",()=>{
    expect(crmCaptureConfig(env)).not.toBeNull();
-   expect(crmCaptureConfig({...env,CRM_CAPTURE_TEST_DB_URL:env.NEXT_PUBLIC_SUPABASE_URL})).toBeNull();
+   expect(crmCaptureConfig({...env,CRM_LIVE_DB_URL:env.NEXT_PUBLIC_SUPABASE_URL})).toBeNull();
    expect(crmCaptureConfig({...env,VERCEL_ENV:"production"})).toBeNull();
-   expect(crmCaptureConfig({...env,CRM_CAPTURE_ENABLED:"false"})).toBeNull();
+   expect(crmCaptureConfig({...env,CRM_LIVE_ENABLED:"false"})).toBeNull();
    expect(crmCaptureConfig({...env,CRM_CAPTURE_ALLOWED_USER_IDS:"*"})).toBeNull();
-   expect(crmCaptureConfig({...env,CRM_CAPTURE_TEST_DB_URL:"https://example.invalid"})).toBeNull();
+   expect(crmCaptureConfig({...env,CRM_LIVE_DB_URL:"https://example.invalid"})).toBeNull();
  });
  it("checks confirmed immutable user identity",()=>{
    const cfg=crmCaptureConfig(env);
@@ -23,6 +23,7 @@ describe("gated CVR CRM capture",()=>{
    expect(prepareCapture({kind:"found",cvr:"12345678",name:"Fictional",status:"ophørt",profile})).toBeNull();
    const result=prepareCapture({kind:"found",cvr:"12345678",name:"Fictional",status:"aktiv",profile});
    expect(result?.p_snapshot).not.toHaveProperty("unexpectedContact");
+   expect(result?.p_snapshot.address).toBeNull();
    expect(result?.p_snapshot.advertisingProtection).toBe("unknown");
  });
  it("rejects malformed RPC response",()=>{

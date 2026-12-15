@@ -11,9 +11,9 @@ function hostedProject(value:string|undefined): URL|null {
 }
 export function crmCaptureConfig(env:Env=process.env):Config|null {
   if(env.VERCEL_ENV!=="preview" || env.NEXT_PUBLIC_APP_ENV!=="staging" || env.REAL_CUSTOMER_DATA_READY!=="false" ||
-     env.CRM_CAPTURE_ENABLED!=="true" || !env.CVR_API_KEY?.trim())return null;
-  const testDb=hostedProject(env.CRM_CAPTURE_TEST_DB_URL), authDb=hostedProject(env.NEXT_PUBLIC_SUPABASE_URL);
-  const key=env.CRM_CAPTURE_TEST_DB_SERVICE_KEY?.trim();
+     env.CRM_LIVE_ENABLED!=="true" || !env.CVR_API_KEY?.trim())return null;
+  const liveDb=hostedProject(env.CRM_LIVE_DB_URL), authDb=hostedProject(env.NEXT_PUBLIC_SUPABASE_URL);
+  const key=env.CRM_LIVE_DB_SERVICE_KEY?.trim();
   if(!testDb || !authDb || testDb.origin===authDb.origin || !key ||
       !(key.startsWith("sb_secret_")||key.startsWith("eyJ"))) return null;
   const allowed=new Set((env.CRM_CAPTURE_ALLOWED_USER_IDS??"").split(",").map(x=>x.trim()).filter(Boolean));
@@ -31,7 +31,7 @@ export function prepareCapture(result:CvrLookupResult) {
   if(result.kind!=="found"||result.status?.toLowerCase()!=="aktiv"||!result.profile)return null;
   const p=result.profile;
   return {p_cvr:result.cvr,p_name:result.name,p_retrieved_at:p.retrievedAt,p_snapshot:{
-    companyForm:p.companyForm,started:p.started,ceased:p.ceased,address:p.address,city:p.city,
+    companyForm:p.companyForm,started:p.started,ceased:p.ceased,address:null,city:p.city,
     municipality:p.municipality,branches:p.branches.map(b=>({code:b.code,label:b.label})),
     advertisingProtection:p.advertisingProtection,registerStatus:result.status
   }};
