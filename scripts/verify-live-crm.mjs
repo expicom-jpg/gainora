@@ -9,11 +9,12 @@ if(env.CRM_LIVE_ENABLED==="true"){
   const secret=env.CRM_LIVE_DB_SERVICE_KEY??"";
   const allow=(env.CRM_CAPTURE_ALLOWED_USER_IDS??"").split(",").map(x=>x.trim()).filter(Boolean);
   const origin=new URL(env.CRM_CAPTURE_ORIGIN??"");
-  if(env.VERCEL_ENV!=="preview"||env.NEXT_PUBLIC_APP_ENV!=="staging"||env.REAL_CUSTOMER_DATA_READY!=="false"||
-     !env.CVR_API_KEY?.trim()||url.protocol!=="https:"||!url.hostname.endsWith(".supabase.co")||url.origin===auth.origin||
-     !(secret.startsWith("sb_secret_")||secret.startsWith("eyJ"))||
-     allow.length!==2||new Set(allow).size!==2||allow.some(x=>!(/^[0-9a-f-]{36}$/i.test(x)))||
-     origin.protocol!=="https:"||!origin.hostname.endsWith(".vercel.app")) throw new Error("configuration");
+  if(env.VERCEL_ENV!=="preview"||env.NEXT_PUBLIC_APP_ENV!=="staging"||env.REAL_CUSTOMER_DATA_READY!=="false")throw new Error("environment");
+  if(!env.CVR_API_KEY?.trim())throw new Error("CVR credential");
+  if(url.protocol!=="https:"||!url.hostname.endsWith(".supabase.co")||url.origin===auth.origin)throw new Error("database URL");
+  if(!(secret.startsWith("sb_secret_")||secret.startsWith("eyJ")))throw new Error("secret format");
+  if(allow.length!==2||new Set(allow).size!==2||allow.some(x=>!(/^[0-9a-f-]{36}$/i.test(x))))throw new Error("identity configuration");
+  if(origin.protocol!=="https:"||!origin.hostname.endsWith(".vercel.app"))throw new Error("origin");
   const db=createClient(url.origin,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   let managers=0,sellers=0;
   for(const actor of allow){
@@ -30,8 +31,9 @@ if(env.CRM_LIVE_ENABLED==="true"){
     if(denial.error||!Array.isArray(denial.data)||denial.data.length!==0)throw new Error("unknown actor");
   }
   console.log("CRM live verification passed: database reachable, seller scope and unknown-user denial verified (read-only).");
- }catch{
-  console.error("CRM live verification failed. Check isolated project key, environment and seller permissions. No customer records were created.");
+ }catch(error){
+  const safe=["environment","CVR credential","database URL","secret format","identity configuration","origin","seller scope","scope size","lead connection","role separation","unknown actor"];
+  console.error("CRM live verification failed at: "+(safe.includes(error?.message)?error.message:"connection or URL parsing")+". No customer records were created.");
   process.exit(1);
  }
 }
