@@ -8,7 +8,7 @@ const single=vi.fn();
 const query={insert:vi.fn().mockReturnThis(),select:vi.fn().mockReturnThis(),single};
 const from=vi.fn(()=>query);
 const request=()=>new NextRequest("http://localhost/api/results",{method:"POST",body:JSON.stringify({
- organizationId:"00000000-0000-4000-8000-000000000001",findingId:"00000000-0000-4000-8000-000000000002",title:"Synthetic result"
+ organizationId:"00000000-0000-4000-8000-000000000001",findingId:"00000000-0000-4000-8000-000000000002",title:"Synthetic result",baselineValue:100,resultValue:80
 })});
 beforeEach(()=>{vi.clearAllMocks();mocks.user.mockResolvedValue({id:"test-user"});mocks.client.mockResolvedValue({from});});
 it("relies on the atomic database operation, without a second status write",async()=>{

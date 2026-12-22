@@ -254,6 +254,30 @@ export type Database = {
         }
         Relationships: []
       }
+      personal_planner_items: {
+        Row: {
+          id: string
+          user_id: string
+          title: string
+          kind: string
+          due_on: string
+          starts_at: string | null
+          priority: boolean
+          completed: boolean
+          created_at: string
+        }
+        Insert: {
+          title: string
+          kind: string
+          due_on: string
+          starts_at?: string | null
+          priority?: boolean
+        }
+        Update: {
+          completed?: boolean
+        }
+        Relationships: []
+      }
       results: {
         Row: {
           attributed_value: number | null
