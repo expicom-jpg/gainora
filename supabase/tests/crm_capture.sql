@@ -82,3 +82,98 @@ begin
   if has_function_privilege('public.crm_capture_verified_cvr(uuid,text,text,jsonb,timestamptz,uuid)','EXECUTE') then raise exception 'Anonymous execution grant'; end if;
 end $$;
 rollback;
+
+-- Sequential revocation regression; disposable CI only.
+begin;
+insert into public.partners(id,name,partner_type,status) values
+ ('00000000-0000-4000-8000-000000000101','Synthetic A','other','active'),
+ ('00000000-0000-4000-8000-000000000102','Synthetic B','other','active');
+insert into public.partner_agents(id,partner_id,name,active) values
+ ('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000101','Synthetic A',true),
+ ('00000000-0000-4000-8000-000000000202','00000000-0000-4000-8000-000000000102','Synthetic B',true);
+insert into private.crm_sellers(user_id,partner_agent_id,enabled) values
+ ('00000000-0000-4000-8000-000000000301','00000000-0000-4000-8000-000000000201',true),
+ ('00000000-0000-4000-8000-000000000302','00000000-0000-4000-8000-000000000202',true);
+insert into private.crm_assignment_managers(user_id,enabled) values ('00000000-0000-4000-8000-000000000303',true);
+set local role service_role;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000301'; b uuid:='00000000-0000-4000-8000-000000000302'; m uuid:='00000000-0000-4000-8000-000000000303'; r record;
+begin
+ select * into r from public.crm_register_pilot_candidate(m,'99000101','Synthetic A','{}',now(),a);
+ if r.outcome is distinct from 'pilot_saved' or r.lead_id is null then raise exception 'Fixture A failed'; end if;
+ select * into r from public.crm_register_pilot_candidate(b,'99000102','Synthetic B','{}',now());
+ if r.outcome is distinct from 'pilot_saved' or r.lead_id is null then raise exception 'Fixture B failed'; end if;
+ if (select count(*) from public.crm_list_leads(m))<>2 or (select count(*) from public.crm_list_pilot_candidates(m))<>2 then raise exception 'Manager baseline failed'; end if;
+end $$;
+reset role;
+
+-- Each revocation is tested independently, so one disabled control cannot mask another.
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000301'; b uuid:='00000000-0000-4000-8000-000000000302'; m uuid:='00000000-0000-4000-8000-000000000303'; mode text; r record; actor uuid;
+begin
+ foreach mode in array array['seller','agent','partner'] loop
+   if mode='seller' then update private.crm_sellers set enabled=false where user_id=a;
+   elsif mode='agent' then update public.partner_agents set active=false where id='00000000-0000-4000-8000-000000000201';
+   else update public.partners set status='paused' where id='00000000-0000-4000-8000-000000000101'; end if;
+   set local role service_role;
+   if exists(select 1 from public.crm_capture_sellers(a)) or exists(select 1 from public.crm_list_leads(a)) or exists(select 1 from public.crm_list_pilot_candidates(a)) then raise exception '%: revoked seller can read', mode; end if;
+   if exists(select 1 from public.crm_capture_sellers(m) where seller_id=a) or exists(select 1 from public.crm_list_leads(m) where cvr_number='99000101') or exists(select 1 from public.crm_list_pilot_candidates(m) where cvr_number='99000101') then raise exception '%: manager sees revoked seller', mode; end if;
+   foreach actor in array array[a,m] loop
+     select * into r from public.crm_capture_verified_cvr(actor,'99000101','Synthetic A','{}',now(),a);
+     if r.outcome is distinct from 'not_authorized' or r.lead_id is not null then raise exception '%: revoked duplicate leaked', mode; end if;
+     select * into r from public.crm_capture_verified_cvr(actor,'99000103','Synthetic new','{}',now(),a);
+     if r.outcome is distinct from 'not_authorized' or r.lead_id is not null then raise exception '%: revoked capture accepted', mode; end if;
+     select * into r from public.crm_register_pilot_candidate(actor,'99000101','Synthetic A','{}',now(),a);
+     if r.outcome is distinct from 'not_authorized' or r.lead_id is not null then raise exception '%: revoked pilot accepted', mode; end if;
+   end loop;
+   if (select count(*) from public.crm_capture_sellers(b))<>1 or (select count(*) from public.crm_list_leads(b))<>1 or (select count(*) from public.crm_list_pilot_candidates(b))<>1 then raise exception '%: other partner lost access', mode; end if;
+   reset role;
+   if mode='seller' then update private.crm_sellers set enabled=true where user_id=a;
+   elsif mode='agent' then update public.partner_agents set active=true where id='00000000-0000-4000-8000-000000000201';
+   else update public.partners set status='active' where id='00000000-0000-4000-8000-000000000101'; end if;
+   set local role service_role;
+   if (select count(*) from public.crm_list_leads(a))<>1 or (select count(*) from public.crm_list_pilot_candidates(a))<>1 then raise exception '%: authorized reactivation did not restore original', mode; end if;
+   reset role;
+   raise notice 'PASS sequential % revocation, denial, isolation and reactivation',mode;
+ end loop;
+end $$;
+
+update private.crm_assignment_managers set enabled=false where user_id='00000000-0000-4000-8000-000000000303';
+set local role service_role;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000301'; m uuid:='00000000-0000-4000-8000-000000000303'; r record;
+begin
+ if exists(select 1 from public.crm_capture_sellers(m)) or exists(select 1 from public.crm_list_leads(m)) or exists(select 1 from public.crm_list_pilot_candidates(m)) then raise exception 'Revoked manager can read'; end if;
+ select * into r from public.crm_capture_verified_cvr(m,'99000103','Synthetic new','{}',now(),a);
+ if r.outcome is distinct from 'not_authorized' or r.lead_id is not null then raise exception 'Revoked manager can assign'; end if;
+ select * into r from public.crm_register_pilot_candidate(m,'99000101','Synthetic A','{}',now(),a);
+ if r.outcome is distinct from 'not_authorized' or r.lead_id is not null then raise exception 'Revoked manager can register pilot'; end if;
+ if (select count(*) from public.crm_list_leads(a))<>1 then raise exception 'Seller unexpectedly affected by manager revocation'; end if;
+end $$;
+reset role;
+do $$
+begin
+ if (select count(*) from public.leads where cvr_number in ('99000101','99000102'))<>2
+ or exists(select 1 from public.leads where cvr_number='99000103')
+ or (select count(*) from private.crm_capture_events)<>2
+ or (select count(*) from private.crm_pilot_candidates)<>2 then raise exception 'Revocation attempts changed persisted data or audit'; end if;
+end $$;
+
+-- Every server-only CRM RPC must remain inaccessible to ordinary roles.
+do $$
+declare role_name text; signature text;
+begin
+ foreach role_name in array array['anon','authenticated'] loop
+  foreach signature in array array[
+   'public.crm_capture_verified_cvr(uuid,text,text,jsonb,timestamptz,uuid)',
+   'public.crm_capture_sellers(uuid)',
+   'public.crm_register_pilot_candidate(uuid,text,text,jsonb,timestamptz,uuid)',
+   'public.crm_list_pilot_candidates(uuid)',
+   'public.crm_list_leads(uuid)'
+  ] loop
+   if has_function_privilege(role_name,signature,'EXECUTE') then raise exception '% can execute %', role_name,signature; end if;
+  end loop;
+  if has_table_privilege(role_name,'public.leads','SELECT') or has_table_privilege(role_name,'public.leads','INSERT') or has_table_privilege(role_name,'public.leads','UPDATE') or has_table_privilege(role_name,'public.leads','DELETE') then raise exception '% has direct CRM lead grants',role_name; end if;
+ end loop;
+end $$;
+rollback;
