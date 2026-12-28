@@ -278,7 +278,7 @@ select set_config('test.provenance_finding',(select id::text from public.persist
 
 do $$ declare event_name text; own uuid:=current_setting('test.provenance_org')::uuid;
   import_id uuid:=current_setting('test.provenance_import')::uuid;
-  finding_id uuid:=current_setting('test.provenance_finding')::uuid;
+  v_finding_id uuid:=current_setting('test.provenance_finding')::uuid;
 begin
   foreach event_name in array array['organization_created','financial_import_committed','profit_audit_created','finding_status_changed','result_recorded','arbitrary_event'] loop
     begin
@@ -295,18 +295,18 @@ begin
     delete from public.audit_events where organization_id=own;
     raise exception 'TEST FAILED: client delete privilege';
   exception when insufficient_privilege then null; end;
-  update public.audit_findings set status='approved' where id=finding_id;
+  update public.audit_findings set status='approved' where id=v_finding_id;
   insert into public.results(organization_id,finding_id,title)
-    values(own,finding_id,'Synthetic provenance result');
+    values(own,v_finding_id,'Synthetic provenance result');
   if (select count(*) from public.audit_events where organization_id=own)<>6
     or exists(select 1 from public.audit_events where organization_id=own
       and (actor_user_id is distinct from auth.uid() or metadata ? 'forged'))
     or not exists(select 1 from public.audit_events where organization_id=own
       and event_type='profit_audit_created' and entity_id=import_id and metadata->>'finding_count'='1')
     or not exists(select 1 from public.audit_events where organization_id=own
-      and event_type='finding_status_changed' and entity_id=finding_id and metadata->>'to'='implemented')
+      and event_type='finding_status_changed' and entity_id=v_finding_id and metadata->>'to'='implemented')
     or not exists(select 1 from public.audit_events e join public.results r on r.id=e.entity_id
-      where e.organization_id=own and e.event_type='result_recorded' and r.finding_id=finding_id) then
+      where e.organization_id=own and e.event_type='result_recorded' and r.finding_id=v_finding_id) then
     raise exception 'TEST FAILED: legitimate event provenance incomplete'; end if;
 end $$;
 reset role;
