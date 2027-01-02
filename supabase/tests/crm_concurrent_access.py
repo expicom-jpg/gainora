@@ -6,7 +6,7 @@ import threading
 import time
 
 assert os.environ.get("PGHOST") in {"localhost", "127.0.0.1"}
-assert os.environ.get("PGDATABASE") == "gainora_test"
+assert os.environ.get("PGDATABASE") in {"gainora_test", "gainora_crm_upgrade_test"}
 assert os.environ.get("PGUSER") == "postgres"
 ARGS = ["psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1"]
 

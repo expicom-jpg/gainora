@@ -53,6 +53,29 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_capture.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_capture.sql
           python3 supabase/tests/crm_concurrent_access.py
+          # Rehearse on separate disposable DB with the observed historical CRM schema.
+          createdb gainora_crm_upgrade_test
+          (
+            export PGDATABASE=gainora_crm_upgrade_test
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/crm_installed_20261215.sql
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_seed.sql
+            # Deliberately abort after all DDL in a disposable database ONLY.
+            sed '/^commit;$/i select 1/0;' supabase/staged/crm_upgrade_20270102.sql >/tmp/gainora-crm-abort.sql
+            if psql -v ON_ERROR_STOP=1 -f /tmp/gainora-crm-abort.sql >/tmp/gainora-crm-abort.log 2>&1; then
+              echo 'ERROR: injected migration failure unexpectedly succeeded'; exit 1
+            fi
+            grep -q 'division by zero' /tmp/gainora-crm-abort.log
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_rollback_check.sql
+            psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_upgrade_20270102.sql
+            if psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_upgrade_20270102.sql >/tmp/gainora-crm-repeat.log 2>&1; then
+              echo 'ERROR: repeat migration unexpectedly succeeded'; exit 1
+            fi
+            grep -q 'Foundation differs or upgrade already installed' /tmp/gainora-crm-repeat.log
+            echo 'PASS repeated upgrade rejected'
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_preserves.sql
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_capture.sql
+            python3 supabase/tests/crm_concurrent_access.py
+          )
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 20
