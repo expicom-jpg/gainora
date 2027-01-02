@@ -47,7 +47,7 @@ sigs = ["public.crm_capture_verified_cvr(uuid,text,text,jsonb,timestamptz,uuid)"
 if phase == "post":
     tables += ["private.crm_company_cards", "private.crm_company_card_events"]
     sigs += ["public.crm_get_company_card(uuid,uuid)",
-             "public.crm_save_company_card(uuid,uuid,integer,text,text,text,date)",
+             "public.crm_save_company_card(uuid,uuid,integer,text,text,text,text,date)",
              "private.crm_company_card_allowed(uuid,uuid)"]
 
 roles = ["anon", "authenticated", "service_role"]
