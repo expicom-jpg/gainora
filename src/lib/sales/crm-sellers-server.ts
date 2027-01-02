@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import {crmCaptureConfig,canCaptureCrm} from "./crm-capture";
 import type {SellerOption} from "./crm-capture";
+import {companyCardsEnabled,readCompanyCard,validLeadId,type CompanyCard} from './crm-company-card';
 export async function getCrmSellerOptions(user:{id:string;email_confirmed_at?:string|null}):Promise<SellerOption[]>{
   const cfg=crmCaptureConfig();
   if(!cfg||!canCaptureCrm(user,cfg))return [];
@@ -23,4 +24,13 @@ export async function getCrmLeads(user:{id:string;email_confirmed_at?:string|nul
   if(!r.data.every(valid))return null;
   return r.data.slice(0,100);
  }catch{return null;}
+}
+
+export async function getCrmCompanyCard(user:{id:string;email_confirmed_at?:string|null},leadId:string):Promise<CompanyCard|null>{
+  const cfg=crmCaptureConfig();if(!companyCardsEnabled()||!cfg||!canCaptureCrm(user,cfg)||!validLeadId(leadId))return null;
+  try{
+    const db=createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const r=await db.rpc('crm_get_company_card',{p_actor:user.id,p_lead:leadId});
+    return !r.error&&Array.isArray(r.data)&&r.data.length===1?readCompanyCard(r.data[0]):null;
+  }catch{return null;}
 }

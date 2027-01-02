@@ -186,3 +186,82 @@ as $$
 $$;
 revoke all on function public.crm_list_leads(uuid) from public,anon,authenticated;
 grant execute on function public.crm_list_leads(uuid) to service_role;
+
+-- Synthetic-only company card extension. No production migration is authorized.
+create table private.crm_company_cards (
+  lead_id uuid primary key references public.leads(id) on delete restrict,
+  contact_name text not null default '' check (char_length(contact_name)<=120),
+  contact_email text not null default '' check (char_length(contact_email)<=254),
+  contact_phone text not null default '' check (char_length(contact_phone)<=40),
+  notes text not null default '' check (char_length(notes)<=2000),
+  next_meeting date,
+  revision integer not null check (revision>0)
+);
+alter table private.crm_company_cards enable row level security;
+revoke all on private.crm_company_cards from public,anon,authenticated;
+grant select,insert,update on private.crm_company_cards to service_role;
+
+create table private.crm_company_card_events (
+  id uuid primary key default gen_random_uuid(),
+  lead_id uuid not null references public.leads(id) on delete restrict,
+  actor_user_id uuid not null,
+  revision integer not null,
+  created_at timestamptz not null default now()
+);
+alter table private.crm_company_card_events enable row level security;
+revoke all on private.crm_company_card_events from public,anon,authenticated;
+grant insert on private.crm_company_card_events to service_role;
+
+create function private.crm_company_card_allowed(p_actor uuid,p_lead uuid) returns boolean
+language sql stable security invoker set search_path=''
+as $$
+ select exists (
+   select 1 from public.leads l
+   join private.crm_sellers s on s.user_id=l.crm_seller_user_id
+   join public.partner_agents a on a.id=s.partner_agent_id and l.partner_agent_id=a.id and l.partner_id=a.partner_id
+   join public.partners p on p.id=a.partner_id
+   where l.id=p_lead and s.enabled and a.active and p.status='active'
+     and (s.user_id=p_actor or exists(select 1 from private.crm_assignment_managers m where m.user_id=p_actor and m.enabled))
+ );
+$$;
+revoke all on function private.crm_company_card_allowed(uuid,uuid) from public,anon,authenticated;
+grant execute on function private.crm_company_card_allowed(uuid,uuid) to service_role;
+
+create function public.crm_get_company_card(p_actor uuid,p_lead uuid)
+returns table(contact_name text,contact_email text,contact_phone text,notes text,next_meeting date,revision integer)
+language sql stable security invoker set search_path=''
+as $$
+ select coalesce(c.contact_name,''),coalesce(c.contact_email,''),coalesce(c.contact_phone,''),coalesce(c.notes,''),c.next_meeting,coalesce(c.revision,0)
+ from (select p_lead as id) l left join private.crm_company_cards c on c.lead_id=l.id
+ where private.crm_company_card_allowed(p_actor,p_lead);
+$$;
+revoke all on function public.crm_get_company_card(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.crm_get_company_card(uuid,uuid) to service_role;
+
+create function public.crm_save_company_card(p_actor uuid,p_lead uuid,p_revision integer,p_contact_name text,p_contact_email text,p_contact_phone text,p_notes text,p_next_meeting date)
+returns text language plpgsql security invoker set search_path=''
+as $$
+declare v_revision integer;
+begin
+  if not private.crm_company_card_allowed(p_actor,p_lead) then return 'unavailable'; end if;
+  if p_revision is null or p_revision<0 or p_revision>=2147483647
+    or p_contact_name is null or char_length(p_contact_name)>120
+    or p_contact_email is null or char_length(p_contact_email)>254
+    or p_contact_phone is null or char_length(p_contact_phone)>40
+    or p_notes is null or char_length(p_notes)>2000
+  then return 'invalid'; end if;
+  -- Serialize edits per company. Recheck permissions before writing.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('gainora.crm.company:'||p_lead::text,0));
+  if not private.crm_company_card_allowed(p_actor,p_lead) then return 'unavailable'; end if;
+  select c.revision into v_revision from private.crm_company_cards c where c.lead_id=p_lead;
+  if coalesce(v_revision,0)<>p_revision then return 'conflict'; end if;
+  insert into private.crm_company_cards(lead_id,contact_name,contact_email,contact_phone,notes,next_meeting,revision)
+    values(p_lead,p_contact_name,p_contact_email,p_contact_phone,p_notes,p_next_meeting,p_revision+1)
+  on conflict (lead_id) do update set contact_name=excluded.contact_name,contact_email=excluded.contact_email,
+    contact_phone=excluded.contact_phone,notes=excluded.notes,next_meeting=excluded.next_meeting,revision=excluded.revision;
+  -- Record actor, target and revision, never copy contact/notes into audit.
+  insert into private.crm_company_card_events(lead_id,actor_user_id,revision) values(p_lead,p_actor,p_revision+1);
+  return 'saved';
+end $$;
+revoke all on function public.crm_save_company_card(uuid,uuid,integer,text,text,text,text,date) from public,anon,authenticated;
+grant execute on function public.crm_save_company_card(uuid,uuid,integer,text,text,text,text,date) to service_role;

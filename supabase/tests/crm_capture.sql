@@ -174,6 +174,45 @@ begin
    if has_function_privilege(role_name,signature,'EXECUTE') then raise exception '% can execute %', role_name,signature; end if;
   end loop;
   if has_table_privilege(role_name,'public.leads','SELECT') or has_table_privilege(role_name,'public.leads','INSERT') or has_table_privilege(role_name,'public.leads','UPDATE') or has_table_privilege(role_name,'public.leads','DELETE') then raise exception '% has direct CRM lead grants',role_name; end if;
+  if has_function_privilege(role_name,'public.crm_get_company_card(uuid,uuid)','EXECUTE')
+   or has_function_privilege(role_name,'public.crm_save_company_card(uuid,uuid,integer,text,text,text,text,date)','EXECUTE')
+   or has_table_privilege(role_name,'private.crm_company_cards','SELECT')
+   or has_table_privilege(role_name,'private.crm_company_cards','UPDATE') then raise exception '% has company card grants',role_name; end if;
  end loop;
 end $$;
+rollback;
+
+begin;
+insert into public.partners(id,name,partner_type,status) values
+ ('00000000-0000-4000-8000-000000000101','Synthetic A','other','active'),
+ ('00000000-0000-4000-8000-000000000102','Synthetic B','other','active');
+insert into public.partner_agents(id,partner_id,name,active) values
+ ('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000101','Synthetic A',true),
+ ('00000000-0000-4000-8000-000000000202','00000000-0000-4000-8000-000000000102','Synthetic B',true);
+insert into private.crm_sellers(user_id,partner_agent_id,enabled) values
+ ('00000000-0000-4000-8000-000000000301','00000000-0000-4000-8000-000000000201',true),
+ ('00000000-0000-4000-8000-000000000302','00000000-0000-4000-8000-000000000202',true);
+insert into private.crm_assignment_managers(user_id,enabled) values ('00000000-0000-4000-8000-000000000303',true);
+set local role service_role;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000301'; b uuid:='00000000-0000-4000-8000-000000000302'; m uuid:='00000000-0000-4000-8000-000000000303'; lid uuid;
+begin
+ select lead_id into lid from public.crm_register_pilot_candidate(a,'99000101','Synthetic A','{}',now());
+ if lid is null then raise exception 'Card fixture failed'; end if;
+ if (select revision from public.crm_get_company_card(a,lid)) is distinct from 0 then raise exception 'Missing initial revision'; end if;
+ if public.crm_save_company_card(b,lid,0,'','','','cross',null) <> 'unavailable' then raise exception 'Cross-seller write accepted'; end if;
+ if public.crm_save_company_card(a,lid,0,'Synthetic Contact','test@example.invalid','','Synthetic notes',null) <> 'saved' then raise exception 'Initial card save failed'; end if;
+ if exists(select 1 from public.crm_get_company_card(b,lid)) then raise exception 'Cross-seller read accepted'; end if;
+ if (select notes from public.crm_get_company_card(m,lid)) is distinct from 'Synthetic notes' then raise exception 'Manager scope failed'; end if;
+ if public.crm_save_company_card(m,lid,0,'','','','stale',null) <> 'conflict' then raise exception 'Stale write accepted'; end if;
+ if public.crm_save_company_card(m,lid,1,'','','','manager edit',null) <> 'saved' then raise exception 'Manager update failed'; end if;
+ if (select notes from public.crm_get_company_card(a,lid)) is distinct from 'manager edit' then raise exception 'Shared update not visible'; end if;
+ reset role;
+ update private.crm_sellers set enabled=false where user_id=a;
+ set local role service_role;
+ if exists(select 1 from public.crm_get_company_card(a,lid)) or public.crm_save_company_card(a,lid,2,'','','','revoked',null)<>'unavailable' then raise exception 'Revoked seller card access'; end if;
+ reset role;
+ if (select count(*) from private.crm_company_card_events where lead_id=lid)<>2 then raise exception 'Incorrect card audit'; end if;
+end $$;
+reset role;
 rollback;

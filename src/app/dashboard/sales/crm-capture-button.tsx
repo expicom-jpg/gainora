@@ -18,7 +18,7 @@ export default function CrmCaptureButton({cvr,enabled,sellers}:{cvr:string;enabl
     if(!canSave||pending)return;setPending(true);setMessage("");
     try{
       const res=await fetch("/api/sales/crm/capture",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cvr,sellerId,pilot}),cache:"no-store"});
-      const json=await res.json();setMessage(texts[json.outcome]??texts.uncertain);if(res.ok&&["saved","already_saved","pilot_saved","already_pilot"].includes(json.outcome))router.refresh();
+      const json=await res.json();setMessage(texts[json.outcome]??texts.uncertain);if(res.ok&&["saved","already_saved","pilot_saved","already_pilot"].includes(json.outcome))router.push(`/dashboard/sales?companyCvr=${encodeURIComponent(cvr)}#company-card`);
     }catch{setMessage(texts.uncertain);}finally{setPending(false);}
   }
   return <div style={{marginTop:12}}>
@@ -26,8 +26,8 @@ export default function CrmCaptureButton({cvr,enabled,sellers}:{cvr:string;enabl
     <select id="crm-seller" value={sellerId} onChange={e=>{setSellerId(e.target.value);setMessage("");}} disabled={pending}>
       <option value="">Vælg sælger</option>{options.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
     </select>{" "}
-    <button type="button" disabled={!canSave||pending} onClick={()=>void capture(false)}>{pending?"Kontrollerer og gemmer…":"Gem virksomhed i CRM"}</button>
-    <button type="button" disabled={!canSave||pending} onClick={()=>void capture(true)}>Gem som pilotemne</button>
+    <button type="button" disabled={!canSave||pending} onClick={()=>void capture(false)}>{pending?"Kontrollerer og gemmer…":"Gem og åbn virksomhedskort"}</button>
+    <button type="button" disabled={!canSave||pending} onClick={()=>void capture(true)}>Gem som pilotemne og åbn</button>
     {!enabled&&<p className="muted">Afventer godkendt separat CRM-database og verificerede sælgerkonti. Ingen data gemmes.</p>}
     {message&&<p role="status">{message}</p>}
   </div>;
