@@ -4,10 +4,11 @@ import { requirePageUser } from "@/lib/auth-page";
 import { canViewFounderDemo } from "@/lib/founder-demo";
 import { canViewSalesDemo } from "@/lib/sales-demo";
 import { prioritizeLead, summarizePipeline, type LeadSignal, type SalesStage } from "@/lib/sales/workbench";
+import DemoCrmWorkspace from "./demo-crm-workspace";
 
 export const dynamic = "force-dynamic";
 
-// A narrow, read-only demonstration. The only backend request is authentication.
+// A narrow demonstration: edits live only in browser memory. The only backend request is authentication.
 // It never reads organizations, CRM, accounting, Workspace, or customer data.
 const allowedPreview = () =>
   process.env.VERCEL_ENV === "preview" &&
@@ -52,10 +53,10 @@ export default async function WorkbenchPreview({searchParams}:{searchParams:Prom
     </div>
     <h1>{sales?"Sales & Partner Hub":"Master Control"}</h1>
     <p className="lead">{sales?"Prioritér kundeemner, gennemgå pipeline og planlæg næste skridt.":"Overblik over salg, planlagte pilotforløb, økonomisk kundeværdi og lanceringskrav."}</p>
-    <p className="notice">Alle virksomheder og tal nedenfor er illustrative testdata. Ingen live CVR, CRM, Workspace, betaling eller regnskabsimport. Denne visning kan ikke ændre kundeoplysninger eller roller.</p>
+    <p className="notice">Alle virksomheder og tal nedenfor er illustrative testdata. Ingen live CVR, CRM, Workspace, betaling eller regnskabsimport. Rettelser i demoen påvirker ikke kundeoplysninger eller roller.</p>
     {sales?<><div className="grid">
-      <section className="card"><div className="muted">Aktive demoemner</div><div className="metric">{summary.active}</div></section>
-      <section className="card"><div className="muted">Kvalificerede demoemner</div><div className="metric">{summary.qualified}</div></section>
+      <section className="card"><div className="muted">Oprindelige aktive demoemner</div><div className="metric">{summary.active}</div></section>
+      <section className="card"><div className="muted">Oprindelige kvalificerede demoemner</div><div className="metric">{summary.qualified}</div></section>
       <section className="card"><div className="muted">Pilotmål</div><div className="metric">5</div><p className="muted">Målsætning, ikke accepterede kunder</p></section>
     </div>
     <section className="card" style={{marginTop:18}}>
@@ -65,9 +66,7 @@ export default async function WorkbenchPreview({searchParams}:{searchParams:Prom
         <label className="field" style={{flex:1,minWidth:160}}>Salgsfase<select name="stage" defaultValue={stage??""}><option value="">Alle faser</option>{Object.entries(stages).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
         <button type="submit">Filtrér pipeline</button>
       </form>
-      <div className="table-wrap" style={{marginTop:16}}><table className="table"><thead><tr><th>Fiktiv virksomhed</th><th>Fase</th><th>Prioritet</th><th>Næste skridt</th></tr></thead><tbody>
-        {shown.map(({lead,suggestion})=><tr key={lead.id}><td>{lead.company}</td><td>{stages[lead.stage]}</td><td><span className="status">{suggestion.priority==="high"?"Høj":suggestion.priority==="medium"?"Mellem":"Lav"} · {suggestion.score}</span></td><td>{suggestion.nextStep}</td></tr>)}
-      </tbody></table></div>{shown.length===0&&<p>Ingen demoemner i den valgte fase.</p>}
+      <DemoCrmWorkspace rows={all.map(({lead,suggestion})=>({id:lead.id,company:lead.company,stage:stages[lead.stage],priority:`${suggestion.priority==="high"?"Høj":suggestion.priority==="medium"?"Mellem":"Lav"} · ${suggestion.score}`,nextStep:suggestion.nextStep}))} visibleIds={shown.map(({lead})=>lead.id)}/>{shown.length===0&&<p>Ingen oprindelige demoemner i den valgte fase.</p>}
     </section>
     <section className="card" style={{marginTop:18}}><h2>Eksempel på ugeopgaver</h2><ul><li>Kvalificér Demo A</li><li>Gennemgå et syntetisk Profit Audit for Demo B</li><li>Forbered oplæg til pilotforløb</li></ul></section></>
     :<><div className="grid">
@@ -81,6 +80,6 @@ export default async function WorkbenchPreview({searchParams}:{searchParams:Prom
       <section className="card"><div className="muted">Dokumenteret realiseret effekt</div><div className="metric">Ikke målt</div></section>
     </div></section>
     <section className="card" style={{marginTop:18}}><h2>Frigivelseskrav</h2><ul><li>Login og roller: faktiske testbrugere skal verificeres.</li><li>Adgangskontrol: tenant-isolation og audit skal godkendes.</li><li>CRM: nøgleformat og serverforbindelse skal rettes.</li><li>Pilot: kundedata må ikke åbnes før særskilt godkendelse.</li></ul><Link className="btn" href="/workbench-preview?view=sales">Gennemgå salgsarbejdsbordet</Link></section></>}
-    <footer className="muted" style={{marginTop:24}}>Feedbackversion · ændringer, produktionsdrift og live integrationer er ikke omfattet.</footer>
+    <footer className="muted" style={{marginTop:24}}>Feedbackversion · kun fiktive lokale demoændringer; produktionsdrift og live integrationer er ikke omfattet.</footer>
   </main>
 }
