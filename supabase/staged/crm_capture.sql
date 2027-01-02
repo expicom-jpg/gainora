@@ -47,6 +47,32 @@ grant select, insert on public.leads to service_role;
 grant select on public.partner_agents, public.partners to service_role;
 grant insert on private.crm_capture_events to service_role;
 
+-- Serialize authorized writes against access changes without granting UPDATE on
+-- identity/partner mapping tables to the CRM service. Shared write-side lock
+-- permits independent CRM writes; exclusive statement triggers wait for writes
+-- already in flight and block new writes until the access change commits.
+-- Never use a stale transaction snapshot for a write after waiting.
+create function private.crm_guard_access_change() returns trigger
+language plpgsql security invoker set search_path=''
+as $$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('gainora.crm.access',0));
+  return null;
+end $$;
+revoke all on function private.crm_guard_access_change() from public,anon,authenticated;
+
+create trigger crm_guard_seller_access before update or delete or truncate on private.crm_sellers
+  for each statement execute function private.crm_guard_access_change();
+create trigger crm_guard_manager_access before update or delete or truncate on private.crm_assignment_managers
+  for each statement execute function private.crm_guard_access_change();
+create trigger crm_guard_agent_access before update or delete or truncate on public.partner_agents
+  for each statement execute function private.crm_guard_access_change();
+create trigger crm_guard_partner_access before update or delete or truncate on public.partners
+  for each statement execute function private.crm_guard_access_change();
+-- Scope also includes the existing lead owner, partner, agent and status.
+create trigger crm_guard_lead_access before update or delete or truncate on public.leads
+  for each statement execute function private.crm_guard_access_change();
+
 -- ONLY the authenticated server, after verifying the real Auth identity and refetching
 -- public CVR data, may call this RPC using its service role. No browser/user role grant.
 -- The server derives p_actor from auth.getUser(). Only explicit assignment managers can select another approved seller.
@@ -66,6 +92,14 @@ begin
     or p_retrieved_at is null or p_retrieved_at < now()-interval '10 minutes' or p_retrieved_at > now()+interval '1 minute'
     or coalesce(p_snapshot->>'advertisingProtection','unknown') not in ('protected','unprotected','unknown')
   then return query select 'invalid'::text,null::uuid; return; end if;
+
+  -- At READ COMMITTED, subsequent commands observe the access change if
+  -- it committed first. At stricter isolation a pre-existing snapshot could
+  -- be stale, so reject rather than authorize a write on that snapshot.
+  if pg_catalog.current_setting('transaction_isolation') <> 'read committed' then
+    return query select 'not_authorized'::text,null::uuid; return;
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended('gainora.crm.access',0));
 
   v_target:=coalesce(p_assignee,p_actor);
   if v_target<>p_actor and not exists (select 1 from private.crm_assignment_managers m where m.user_id=p_actor and m.enabled) then
@@ -243,6 +277,8 @@ returns text language plpgsql security invoker set search_path=''
 as $$
 declare v_revision integer;
 begin
+  if pg_catalog.current_setting('transaction_isolation') <> 'read committed' then return 'unavailable'; end if;
+  perform pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended('gainora.crm.access',0));
   if not private.crm_company_card_allowed(p_actor,p_lead) then return 'unavailable'; end if;
   if p_revision is null or p_revision<0 or p_revision>=2147483647
     or p_contact_name is null or char_length(p_contact_name)>120
