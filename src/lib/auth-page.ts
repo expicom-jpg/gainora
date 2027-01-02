@@ -1,7 +1,8 @@
+import type { WorkbenchLoginTarget } from "@/lib/login-destination";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export async function requirePageUser() {
+export async function requirePageUser(next?: WorkbenchLoginTarget) {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -9,7 +10,7 @@ export async function requirePageUser() {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    redirect("/login");
+    redirect(next === "workbench-sales" || next === "workbench-founder" ? "/login?next=" + next : "/login");
   }
 
   return user;

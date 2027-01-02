@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { workbenchLoginTarget } from "@/lib/login-destination";
 import { requirePageUser } from "@/lib/auth-page";
 import { canViewFounderDemo } from "@/lib/founder-demo";
 import { canViewSalesDemo } from "@/lib/sales-demo";
@@ -31,11 +32,11 @@ const demoLeads: LeadSignal[] = [
 
 export default async function WorkbenchPreview({searchParams}:{searchParams:Promise<{view?:string|string[];stage?:string|string[]}>}) {
   if(!allowedPreview()) notFound();
-  const user=await requirePageUser();
+  const query=await searchParams;
+  const user=await requirePageUser(workbenchLoginTarget(query.view));
   const founder=canViewFounderDemo(user);
   const seller=canViewSalesDemo(user);
   if(!founder&&!seller) notFound();
-  const query=await searchParams;
   const sales=!founder || query.view==="sales";
   const stage=(typeof query.stage==="string" && Object.hasOwn(stages,query.stage))?query.stage as SalesStage:null;
   const all=demoLeads.map(lead=>({lead,suggestion:prioritizeLead(lead,"2026-12-22")})).sort((a,b)=>b.suggestion.score-a.suggestion.score);
