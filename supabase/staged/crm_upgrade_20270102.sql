@@ -17,8 +17,8 @@ begin
     if not exists(select 1 from pg_catalog.pg_class where oid=to_regclass(rel) and relrowsecurity) then
       raise exception 'RLS missing: %',rel;
     end if;
-    if has_table_privilege('anon',rel,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-      or has_table_privilege('authenticated',rel,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    if has_table_privilege('anon',rel,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+      or has_table_privilege('authenticated',rel,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
       or has_any_column_privilege('anon',rel,'SELECT,INSERT,UPDATE,REFERENCES')
       or has_any_column_privilege('authenticated',rel,'SELECT,INSERT,UPDATE,REFERENCES')
     then raise exception 'Unexpected browser role privilege: %',rel; end if;
@@ -213,6 +213,7 @@ grant execute on function public.crm_save_company_card(uuid,uuid,integer,text,te
 revoke all on private.crm_company_cards,private.crm_company_card_events from service_role;
 grant select,insert,update on private.crm_company_cards to service_role;
 grant insert on private.crm_company_card_events to service_role;
+-- PostgreSQL 17 MAINTAIN is an independent table privilege: check it as well.
 -- Abort instead of committing if inherited/default grants defeat the plan.
 do $$
 declare rel text; role_name text; sig text;
@@ -224,7 +225,7 @@ begin
       raise exception 'New CRM RLS missing: %',rel;
     end if;
     foreach role_name in array array['anon','authenticated'] loop
-      if has_table_privilege(role_name,rel,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      if has_table_privilege(role_name,rel,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
          or has_any_column_privilege(role_name,rel,'SELECT,INSERT,UPDATE,REFERENCES') then
         raise exception 'Unexpected new CRM table grant: % %',role_name,rel;
       end if;
@@ -240,15 +241,15 @@ begin
       raise exception 'Unexpected CRM RPC grant: %',sig;
     end if;
   end loop;
-  if has_table_privilege('service_role','public.partners','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-     or has_table_privilege('service_role','public.partner_agents','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-     or has_table_privilege('service_role','public.leads','UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-     or has_table_privilege('service_role','private.crm_company_card_events','SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-     or has_table_privilege('service_role','private.crm_company_cards','DELETE,TRUNCATE,REFERENCES,TRIGGER')
-     or has_table_privilege('service_role','private.crm_capture_events','SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-     or has_table_privilege('service_role','private.crm_sellers','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-     or has_table_privilege('service_role','private.crm_assignment_managers','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-     or has_table_privilege('service_role','private.crm_pilot_candidates','UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+  if has_table_privilege('service_role','public.partners','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+     or has_table_privilege('service_role','public.partner_agents','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+     or has_table_privilege('service_role','public.leads','UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+     or has_table_privilege('service_role','private.crm_company_card_events','SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+     or has_table_privilege('service_role','private.crm_company_cards','DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+     or has_table_privilege('service_role','private.crm_capture_events','SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+     or has_table_privilege('service_role','private.crm_sellers','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+     or has_table_privilege('service_role','private.crm_assignment_managers','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+     or has_table_privilege('service_role','private.crm_pilot_candidates','UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
      or has_any_column_privilege('service_role','public.partners','INSERT,UPDATE,REFERENCES')
      or has_any_column_privilege('service_role','public.partner_agents','INSERT,UPDATE,REFERENCES')
      or has_any_column_privilege('service_role','public.leads','UPDATE,REFERENCES')

@@ -22,6 +22,14 @@ begin
     or has_table_privilege('service_role','public.leads','UPDATE,DELETE,TRUNCATE')
     or has_table_privilege('service_role','private.crm_company_card_events','SELECT,UPDATE,DELETE,TRUNCATE')
   then raise exception 'Service credential retains direct excess rights'; end if;
+  if exists (
+    select 1 from unnest(array['public.partners','public.partner_agents','public.leads',
+      'private.crm_sellers','private.crm_assignment_managers','private.crm_capture_events',
+      'private.crm_pilot_candidates','private.crm_company_cards','private.crm_company_card_events']) rel
+    cross join unnest(array['anon','authenticated','service_role']) role_name
+    where has_table_privilege(role_name,rel,'MAINTAIN')
+  ) then raise exception 'Unexpected PostgreSQL 17 MAINTAIN privilege after upgrade'; end if;
+  raise notice 'PASS PostgreSQL 17 MAINTAIN denied to all three app roles on all nine CRM tables';
   raise notice 'PASS historical CRM upgrade preserves all seven synthetic rows and narrows excessive grants';
 end $$;
 
