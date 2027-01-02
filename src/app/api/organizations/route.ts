@@ -32,7 +32,15 @@ export async function POST(request: NextRequest) {
   try {
     await requireUser();
 
-    const parsed = createOrganizationSchema.safeParse(await request.json());
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+    }
+
+    const parsed = createOrganizationSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "invalid_request", details: parsed.error.flatten() },

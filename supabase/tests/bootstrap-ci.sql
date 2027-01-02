@@ -2,6 +2,7 @@
 -- Never execute this bootstrap against a hosted Supabase project.
 create role anon nologin;
 create role authenticated nologin;
+create role service_role nologin bypassrls; -- synthetic CI role only
 create schema auth;
 grant usage on schema auth to authenticated, anon;
 create function auth.uid() returns uuid language sql stable as $$

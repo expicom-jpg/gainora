@@ -39,6 +39,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Apply schema to disposable PostgreSQL and test roles
+        env:
+          CRM_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
         run: |
           set -euo pipefail
@@ -48,6 +50,55 @@ jobs:
           done
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audit_workflow_integrity.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/fixed_synthetic_demo.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/personal_planner.sql
+          # Staged CRM schema must never be applied to hosted databases via CI.
+          psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_capture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_capture.sql
+          python3 supabase/tests/crm_concurrent_access.py
+          # Rehearse on separate disposable DB with the observed historical CRM schema.
+          createdb gainora_crm_backup_source_test
+          PGDATABASE=gainora_crm_backup_source_test psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/crm_installed_20261215.sql
+          PGDATABASE=gainora_crm_backup_source_test psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_seed.sql
+          # Rehearse the upgrade on restored synthetic historical data, not the source.
+          python3 supabase/tests/crm_backup_restore.py pre
+          (
+            export PGDATABASE=gainora_crm_upgrade_test
+            # PostgreSQL 17 MAINTAIN is independent of the legacy table privileges.
+            # Inject one browser grant (preflight) and one inherited service grant
+            # (postflight) in disposable CI only; neither may survive the upgrade.
+            psql -v ON_ERROR_STOP=1 -c 'grant maintain on public.leads to anon;'
+            if psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_upgrade_20270102.sql >/tmp/gainora-crm-maintain-anon.log 2>&1; then
+              echo 'ERROR: unexpected browser MAINTAIN accepted'; exit 1
+            fi
+            grep -q 'Unexpected browser role privilege: public.leads' /tmp/gainora-crm-maintain-anon.log
+            psql -v ON_ERROR_STOP=1 -c 'revoke maintain on public.leads from anon;'
+            psql -v ON_ERROR_STOP=1 -c 'create role crm_ci_maintain; grant maintain on private.crm_capture_events to crm_ci_maintain; grant crm_ci_maintain to service_role;'
+            if psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_upgrade_20270102.sql >/tmp/gainora-crm-maintain-service.log 2>&1; then
+              echo 'ERROR: inherited service MAINTAIN accepted'; exit 1
+            fi
+            grep -q 'Unexpected service role privilege' /tmp/gainora-crm-maintain-service.log
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_rollback_check.sql
+            psql -v ON_ERROR_STOP=1 -c 'revoke crm_ci_maintain from service_role; revoke maintain on private.crm_capture_events from crm_ci_maintain; drop role crm_ci_maintain;'
+            echo 'PASS browser and inherited service MAINTAIN rejected; no partial upgrade'
+            # Deliberately abort after all DDL in a disposable database ONLY.
+            sed '/^commit;$/i select 1/0;' supabase/staged/crm_upgrade_20270102.sql >/tmp/gainora-crm-abort.sql
+            if psql -v ON_ERROR_STOP=1 -f /tmp/gainora-crm-abort.sql >/tmp/gainora-crm-abort.log 2>&1; then
+              echo 'ERROR: injected migration failure unexpectedly succeeded'; exit 1
+            fi
+            grep -q 'division by zero' /tmp/gainora-crm-abort.log
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_rollback_check.sql
+            psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_upgrade_20270102.sql
+            if psql -v ON_ERROR_STOP=1 -f supabase/staged/crm_upgrade_20270102.sql >/tmp/gainora-crm-repeat.log 2>&1; then
+              echo 'ERROR: repeat migration unexpectedly succeeded'; exit 1
+            fi
+            grep -q 'Foundation differs or upgrade already installed' /tmp/gainora-crm-repeat.log
+            echo 'PASS repeated upgrade rejected'
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_preserves.sql
+            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_capture.sql
+            python3 supabase/tests/crm_concurrent_access.py
+            # Independently restore the upgraded, committed pilot/card/audit fixture.
+            python3 supabase/tests/crm_backup_restore.py post
+          )
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 20

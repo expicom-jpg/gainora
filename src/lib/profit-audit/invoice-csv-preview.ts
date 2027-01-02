@@ -7,7 +7,7 @@ export type CsvPreview = {
 const FIELDS = ["invoiceId", "invoiceDate", "supplier", "productKey", "currency", "unit", "quantity", "unitPrice"] as const;
 const MAX_BYTES = 3_000_000;
 
-function parseRecords(text: string, delimiter: "," | ";"): { line: number; cells: string[] }[] {
+export function parseRecords(text: string, delimiter: "," | ";"): { line: number; cells: string[] }[] {
   const rows: { line: number; cells: string[] }[] = [];
   let cells: string[] = [], value = "", quoted = false, afterQuote = false, line = 1, rowLine = 1;
   for (let i = 0; i < text.length; i++) {
