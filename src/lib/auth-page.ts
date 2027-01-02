@@ -10,7 +10,7 @@ export async function requirePageUser(next?: WorkbenchLoginTarget) {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    redirect(next === "workbench-sales" || next === "workbench-founder" ? "/login?next=" + next : "/login");
+    redirect(next === "workbench-sales" || next === "workbench-founder" || next === "workbench-default" ? "/login?next=" + next : "/login");
   }
 
   return user;
