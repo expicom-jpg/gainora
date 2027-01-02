@@ -39,6 +39,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Apply schema to disposable PostgreSQL and test roles
+        env:
+          CRM_CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
         run: |
           set -euo pipefail
@@ -54,11 +56,13 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_capture.sql
           python3 supabase/tests/crm_concurrent_access.py
           # Rehearse on separate disposable DB with the observed historical CRM schema.
-          createdb gainora_crm_upgrade_test
+          createdb gainora_crm_backup_source_test
+          PGDATABASE=gainora_crm_backup_source_test psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/crm_installed_20261215.sql
+          PGDATABASE=gainora_crm_backup_source_test psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_seed.sql
+          # Rehearse the upgrade on restored synthetic historical data, not the source.
+          python3 supabase/tests/crm_backup_restore.py pre
           (
             export PGDATABASE=gainora_crm_upgrade_test
-            psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/crm_installed_20261215.sql
-            psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_seed.sql
             # PostgreSQL 17 MAINTAIN is independent of the legacy table privileges.
             # Inject one browser grant (preflight) and one inherited service grant
             # (postflight) in disposable CI only; neither may survive the upgrade.
@@ -92,6 +96,8 @@ jobs:
             psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_upgrade_preserves.sql
             psql -v ON_ERROR_STOP=1 -f supabase/tests/crm_capture.sql
             python3 supabase/tests/crm_concurrent_access.py
+            # Independently restore the upgraded, committed pilot/card/audit fixture.
+            python3 supabase/tests/crm_backup_restore.py post
           )
   quality:
     runs-on: ubuntu-latest
