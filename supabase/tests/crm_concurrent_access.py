@@ -106,7 +106,7 @@ def revocation_first(disable, restore, query, expected, label):
     print("PASS revocation first:", label, flush=True)
 
 
-assert sql("select current_database()") == "gainora_test"
+assert sql("select current_database()") == os.environ["PGDATABASE"]
 sql(f"""
 insert into public.partners(id,name,partner_type,status) values
  ('{PA}','Synthetic Partner A','other','active'),('{PB}','Synthetic Partner B','other','active');
